@@ -1,0 +1,169 @@
+import type { GameSettings } from '../core/GameSettingsDefaults.ts';
+import { loadGameSettings, resetAllGameSettings, saveGameSettings } from '../core/GameSettingsStore.ts';
+import { LanguageManager } from '../language/LanguageManager.ts';
+import { WorldModel } from '../model/world/WorldModel.ts';
+import { ExplorerAudio } from '../view/audio/ExplorerAudio.ts';
+import { VehicleAudio } from '../view/audio/VehicleAudio.ts';
+import { SceneManager } from '../view/three/SceneManager.ts';
+import { LoadingOverlay } from '../view/ui/LoadingOverlay.ts';
+import { WorldHud } from '../view/ui/WorldHud.ts';
+import { runGameBootSequence } from './GameBootLoader.ts';
+import { GameUiPanels } from './GameUiPanels.ts';
+import { InputController } from './InputController.ts';
+
+const FIXED_DT = 1 / 60;
+
+export class GameController {
+  private readonly world: WorldModel;
+  private readonly sceneMgr: SceneManager;
+  private readonly hud: WorldHud;
+  private readonly langMgr: LanguageManager;
+  private readonly audio: VehicleAudio;
+  private readonly explorerAudio: ExplorerAudio;
+  private readonly input: InputController;
+  private readonly panels: GameUiPanels;
+  private readonly loadingOverlay: LoadingOverlay;
+  private settings: GameSettings;
+  private booted = false;
+
+  private rafId = 0;
+  private lastTimeMs = 0;
+  private accumulator = 0;
+  private fpsFrames = 0;
+  private fpsTimerMs = 0;
+  private currentFps = 60;
+
+  constructor(container: HTMLElement) {
+    this.langMgr = new LanguageManager();
+    this.world = new WorldModel();
+    this.sceneMgr = new SceneManager(container, this.world);
+    this.hud = new WorldHud(container, {
+      onOpenHandling: () => this.panels.toggleHandling(),
+      onOpenSpawner: () => this.panels.toggleSpawner(),
+      onOpenSettings: () => this.panels.toggleSettings(),
+      onCycleTime: () => this.world.cycleTimeOfDay(),
+      onToggleCamera: () => this.world.toggleCameraView(),
+      onCopyCoords: () => this.copyCurrentCoords()
+    });
+    this.audio = new VehicleAudio();
+    this.explorerAudio = new ExplorerAudio();
+    this.settings = loadGameSettings();
+
+    this.input = new InputController(this.sceneMgr.renderer.domElement, {
+      onToggleFly: () => this.world.toggleFly(),
+      onCycleTime: () => this.world.cycleTimeOfDay(),
+      onCopyCoords: () => this.copyCurrentCoords(),
+      onInspectEntity: () => this.copyEntitySpec(),
+      onToggleLang: () => this.langMgr.toggle(),
+      onEnterExit: () => this.panels.handleEnterExit(),
+      onToggleLights: () => this.world.toggleHeadlights(),
+      onResetVehicle: () => this.world.resetActiveVehicle(),
+      onToggleHandling: () => this.panels.toggleHandling(),
+      onToggleSpawner: () => this.panels.toggleSpawner(),
+      onToggleCamera: () => this.world.toggleCameraView(),
+      onToggleSettings: () => this.panels.toggleSettings(),
+      onLookDelta: (dy, dp) => this.world.applyLookDelta(dy, dp),
+      onUserGesture: () => {
+        this.audio.unlock();
+        this.explorerAudio.unlock();
+      },
+      onPointerLockChange: (locked) => this.hud.setPointerLocked(locked)
+    });
+
+    this.panels = new GameUiPanels(
+      container, this.langMgr, this.world, this.hud, this.input, this.settings,
+      (next) => this.applyAllSettings(next),
+      () => {
+        const def = resetAllGameSettings();
+        this.applyAllSettings(def);
+        this.hud.showCopiedToast(this.langMgr.t.settingsResetToast);
+        return def;
+      }
+    );
+    this.applyAllSettings(this.settings, false);
+    this.loadingOverlay = new LoadingOverlay(container, this.langMgr);
+  }
+
+  public start(): void {
+    void this.bootAndStart();
+  }
+
+  private async bootAndStart(): Promise<void> {
+    await runGameBootSequence(this.world, this.sceneMgr, this.loadingOverlay, this.langMgr, this.panels.savedSkinId);
+    this.booted = true;
+    this.loadingOverlay.dismiss();
+    this.lastTimeMs = performance.now();
+    this.fpsTimerMs = this.lastTimeMs;
+    this.rafId = requestAnimationFrame(this.loop);
+  }
+
+  private readonly loop = (nowMs: number): void => {
+    const frameDt = Math.min(0.1, (nowMs - this.lastTimeMs) / 1000);
+    this.lastTimeMs = nowMs;
+    this.accumulator = Math.min(this.accumulator + frameDt, FIXED_DT * 2);
+
+    const currentInput = this.input.sample();
+    while (this.accumulator >= FIXED_DT) {
+      this.world.tick(currentInput, FIXED_DT);
+      this.accumulator -= FIXED_DT;
+    }
+
+    const snap = this.world.getSnapshot();
+    this.sceneMgr.render(snap, frameDt);
+    this.audio.update(snap);
+    this.explorerAudio.update(snap);
+
+    this.fpsFrames++;
+    if (nowMs - this.fpsTimerMs >= 500) {
+      this.currentFps = Math.round((this.fpsFrames * 1000) / (nowMs - this.fpsTimerMs));
+      this.fpsFrames = 0;
+      this.fpsTimerMs = nowMs;
+    }
+    this.hud.update(snap, this.sceneMgr.getStats(), this.currentFps, this.langMgr);
+    this.panels.update(snap);
+
+    this.rafId = requestAnimationFrame(this.loop);
+  };
+
+  private applyAllSettings(next: GameSettings, persist = true): void {
+    this.settings = next;
+    if (persist) saveGameSettings(next);
+    this.world.setChunkStreamRadius(next.chunkRadius);
+    this.world.setTimeSpeedMultiplier(next.timeSpeed);
+    this.sceneMgr.applySettings(next);
+    this.audio.setVolume(next.masterVolume, next.audioEnabled);
+    this.explorerAudio.setVolume(next.masterVolume, next.audioEnabled);
+    this.panels.applySettings(next);
+  }
+
+  private copyCurrentCoords(): void {
+    const snap = this.world.getSnapshot();
+    const text = JSON.stringify({
+      pos: [Number(snap.x.toFixed(2)), Number(snap.y.toFixed(2)), Number(snap.z.toFixed(2))],
+      yaw: Number(snap.explorerYaw.toFixed(2)),
+      zone: snap.zoneId ?? 'wilds',
+      surface: snap.surface
+    });
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(text).catch(() => undefined);
+    }
+    this.hud.showCopiedToast(this.langMgr.t.copiedToast);
+  }
+
+  private copyEntitySpec(): void {
+    const json = this.sceneMgr.inspectEntity(this.world.getSnapshot());
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(json).catch(() => undefined);
+    }
+    this.hud.showCopiedToast(this.langMgr.t.entityInspected);
+  }
+
+  public dispose(): void {
+    if (this.booted) cancelAnimationFrame(this.rafId);
+    this.panels.dispose();
+    this.input.dispose();
+    this.sceneMgr.dispose();
+    this.audio.dispose();
+    this.explorerAudio.dispose();
+  }
+}

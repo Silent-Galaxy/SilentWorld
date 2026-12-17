@@ -1,0 +1,39 @@
+{
+  "schema": "silentworld.rig-spec.v1",
+  "conventions": {
+    "coordinateSystem": "Right-handed Y-up (+X East, +Y Up, +Z South, -Z North)",
+    "vehicleForwardAxis": "+Z (chassis physics); sculpted cars & ferrari.glb modeled -Z rotated Math.PI inside bodyPivot",
+    "horseForwardAxis": "+Z",
+    "explorerForwardAxis": "-Z (UAL1_Standard.glb rotated Math.PI to face -Z)"
+  },
+  "entities": {
+    "explorer": {
+      "model": "/models/explorer.glb",
+      "source": "Quaternius UAL1_Standard.glb (CC0, 65-bone UE5 rig, 43 clips)",
+      "normalizedHeightM": 1.76,
+      "restPelvisHeightM": 0.9,
+      "clips": ["Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Jump_Loop", "Crouch_Idle_Loop"]
+    },
+    "horse_kurd": {
+      "builder": "src/view/three/HorseSculptBuilder.ts",
+      "dimensionsM": { "barrelRadius": 0.32, "barrelHalfWidth": 0.34, "torsoCenterY": 1.18 },
+      "sockets": {
+        "seat": { "parent": "torso", "localPos": [0, 0.41, 0.04], "worldAtRestY": 1.59 },
+        "leftStirrup": { "parent": "torso", "localPos": [0.35, -0.1, 0.08] },
+        "rightStirrup": { "parent": "torso", "localPos": [-0.35, -0.1, 0.08] },
+        "leftBit": { "parent": "head", "localPos": [0.115, -0.17, 0.31] },
+        "rightBit": { "parent": "head", "localPos": [-0.115, -0.17, 0.31] }
+      }
+    },
+    "vehicles": {
+      "pride131": { "size": [1.68, 1.4, 3.9], "lhdDriverSeat": [0.32, -0.18, -0.05], "steeringRatio": 4.2 },
+      "peugeot405": { "model": "/models/ferrari.glb", "size": [1.78, 1.42, 4.4], "lhdDriverSeat": [0.34, -0.32, -0.05], "steeringRatio": 4.2 },
+      "paykan": { "size": [1.72, 1.44, 4.15], "lhdDriverSeat": [0.33, -0.18, -0.05], "steeringRatio": 4.2 },
+      "nissanAbi": { "size": [1.92, 1.85, 4.65], "lhdDriverSeat": [0.36, -0.18, 0.04], "steeringRatio": 4.2 }
+    },
+    "heli_homa": {
+      "model": "/models/helicopter.glb",
+      "pilotSeat": [0.32, -0.35, 0.4]
+    }
+  }
+}

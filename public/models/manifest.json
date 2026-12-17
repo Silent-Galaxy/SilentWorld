@@ -1,0 +1,11 @@
+{
+  "peugeot405": "/models/ferrari.glb",
+  "army_heli": "/models/helicopter.glb",
+  "explorer": "/models/explorer.glb",
+  "npc_casual": "/models/npc_casual.glb",
+  "npc_hoodie": "/models/npc_hoodie.glb",
+  "npc_worker": "/models/npc_worker.glb",
+  "npc_man": "/models/npc_man.glb",
+  "npc_woman_casual": "/models/npc_woman_casual.glb",
+  "npc_woman_dress": "/models/npc_woman_dress.glb"
+}
