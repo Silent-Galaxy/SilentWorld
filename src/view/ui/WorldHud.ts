@@ -12,6 +12,8 @@ export interface WorldHudActions {
   onOpenSettings(): void;
   onCycleTime(): void;
   onToggleCamera(): void;
+  onOpenMap(): void;
+
   onCopyCoords(): void;
 }
 
@@ -71,6 +73,8 @@ export class WorldHud {
       <div class="hud-quickbar">
         <button type="button" class="m3-chip-btn primary" data-act="settings"></button>
         <button type="button" class="m3-chip-btn primary" data-act="spawner"></button>
+        <button type="button" class="m3-chip-btn primary" data-act="map"></button>
+
         <button type="button" class="m3-chip-btn" data-act="time">☀️</button>
         <button type="button" class="m3-chip-btn" data-act="cam">🎥</button>
         <button type="button" class="m3-chip-btn" data-act="copy">📍</button>
@@ -97,6 +101,8 @@ export class WorldHud {
       const act = btn.dataset.act;
       if (act === 'settings') actions.onOpenSettings();
       else if (act === 'spawner') actions.onOpenSpawner();
+      else if (act === 'map') actions.onOpenMap();
+
       else if (act === 'time') actions.onCycleTime();
       else if (act === 'cam') actions.onToggleCamera();
       else if (act === 'copy') actions.onCopyCoords();
@@ -168,6 +174,8 @@ export class WorldHud {
       this.settingsBtn.textContent = `⚙️ ${t.settingsBtn}`;
       const spBtn = this.panel.querySelector('[data-act="spawner"]');
       if (spBtn) spBtn.textContent = `➕ ${t.spawnerBtn}`;
+      const mapBtn = this.panel.querySelector('[data-act="map"]');
+      if (mapBtn) mapBtn.textContent = `🗺️ ${t.mapBtn}`;
     }
 
     const modeBase =

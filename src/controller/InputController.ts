@@ -14,6 +14,8 @@ export interface InputActions {
   onToggleHandling(): void;
   onToggleSpawner(): void;
   onToggleCamera(): void;
+  onToggleMap(): void;
+
   onToggleSettings(): void;
   onUserGesture(): void;
   onPointerLockChange(locked: boolean): void;
@@ -176,6 +178,7 @@ export class InputController {
     else if (e.code === kb.handling) this.actions.onToggleHandling();
     else if (e.code === kb.spawner) this.actions.onToggleSpawner();
     else if (e.code === kb.camera) this.actions.onToggleCamera();
+    else if (e.code === 'KeyM') this.actions.onToggleMap();
     else if (e.code === 'KeyO' || e.code === 'F10' || (e.code === 'Escape' && !document.pointerLockElement)) this.actions.onToggleSettings();
   };
 

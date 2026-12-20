@@ -28,6 +28,10 @@
 - [Controls Cheat Sheet](#-controls-cheat-sheet)
 - [Run Locally & Deploy](#-run-locally--deploy)
 - [Roadmap](#-roadmap)
+- [Collaborate with AI (AiPatch) & Deploy Your Own](#-collaborate-with-ai-aipatch--deploy-your-own)
+
+- [In-Game World Map, Developer Inspectors & Custom Mountains](#-in-game-world-map-developer-inspectors--custom-mountains)
+
 - [معرفی کامل پروژه به زبان فارسی](#-معرفی-کامل-پروژه-به-زبان-فارسی)
 
 ---
@@ -300,7 +304,7 @@ One of the guiding principles of this project was proving that a rich 3D browser
 | **Sprint / Boost / Gallop** | `Shift` | `Shift` Gallop (Horse) | `Shift` Boost |
 | **Crouch / Slide** | `C` or `Ctrl` | — | — |
 | **Interact / Mount / Shop** | `E` | `E` Exit / Dismount | `E` Exit Helicopter |
-| **Camera / Fly / Time** | `V` Cam · `F` Fly · `T` Time | `V` Cam · `R` Recover | `V` Cam · `F` Exit Fly |
+| **Map / Fly / Camera / Time** | `M` Map · `F` Fly · `V` Cam · `T` Time | `M` Map · `V` Cam · `R` Recover | `M` Map · `V` Cam · `F` Exit Fly |
 | **Tools & Settings** | `B` Spawn · `L` Lang · `Esc` / `O` / `F10` Settings | `G` Handling · `H` Lights | `H` Spotlight |
 | **Developer Inspectors** | `Shift+C` Rig JSON · `Alt+C` Coords | `Shift+C` Rig JSON | `Shift+C` Rig JSON |
 
@@ -340,16 +344,126 @@ For Windows one-command GitHub commit/push + build + Cloudflare Workers deployme
 powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1
 ```
 
+### ⚡ VS Code Quick Commands (Run, Build & Troubleshoot)
+Open the integrated terminal in **VS Code** (`Ctrl + ~` or **Terminal → New Terminal**):
+
+| Goal | Command | Notes |
+| :--- | :--- | :--- |
+| **Run Locally (Dev)** | `npm run dev` | Starts Vite at `http://localhost:5173` with hot reload |
+| **Check TypeScript Errors** | `npm run typecheck` | Runs `tsc --noEmit` across the whole project |
+| **Check Map & Overlaps** | `npm run map:check` | Verifies `docs/WORLD_MAP.md` & zone/rig overlaps (`npm run map:sync` to update) |
+| **Production Build** | `npm run build` | Type-checks + builds `dist/` bundle |
+| **Preview Built App** | `npm run preview` | Tests the production `dist/` build locally |
+| **Deploy Online (Cloudflare)** | `npx wrangler deploy` | Uploads `dist/` to Cloudflare Workers (`npx wrangler login` once if needed) |
+
+**Fast Error-Hunting Tips in VS Code:**
+- **Code / Type Errors**: Run `npm run typecheck` (or open VS Code **Problems** panel with `Ctrl + Shift + M`), then paste the exact error lines to your AI chat.
+- **Runtime / 3D Visual Bugs**: Open Browser DevTools (`F12` → **Console**), and press **`Shift+C`** / **`Alt+C`** in-game to copy live rig/position JSON for the AI.
+- **Map Out-of-Sync Error**: Run `npm run map:sync` followed by `npm run map:check`.
 
 ---
 
 ## 🗺 Roadmap
+
 
 - [ ] **Ocean Swells & Deep Sea Biomes (`WATER-00` / `TASK-01`)**: Multi-spectrum ocean swells, coastal beaches, swamps, and deep underwater exploration.
 - [ ] **Immersive 3D Soundscape (`TASK-07`)**: Surface/speed-aware footsteps, horse hooves, punchier engine & gear audio, wildlife calls, and ambient nature soundscapes.
 - [ ] **Living World & Infrastructure**: Expanded Airport & Military Power Plant, aerial sky-tram/rollercoaster, horse-riding NPCs, and shift-based city routines.
 - [ ] **Story, Missions & Multi-Planet Vision**: Layer quest triggers, dialogue hooks, and multi-planet travel onto the headless `src/model/` core.
 
+
+---
+
+## 🤝 Collaborate with AI (AiPatch) & Deploy Your Own
+
+Want to fix a bug, refine an idea, or build a new feature for **SilentWorld3D** much faster? Use **[AiPatch](https://github.com/NetForgeDev/AiPatch)** instead of asking web chats to rewrite entire files—it cuts AI token usage by up to **75–90%** and applies multi-file edits cleanly with full Undo.
+
+### Why AiPatch Is So Much Faster (Quick Example)
+Without AiPatch, changing one setting or tuning value means pasting a 175-line file, waiting for the AI to regenerate all 175 lines, and copy-pasting manually. With AiPatch, the AI outputs only ~15 tokens and applies it in one click:
+
+```text
+@@EDIT src/core/GameSettingsDefaults.ts
+@@SUB viewDistance: 380 @@> viewDistance: 420
+@@END
+```
+
+### Recommended Workflow & AI Chats
+1. **Recommended AI Chats**:
+   - **Primary**: [Google AI Studio (`aistudio.google.com/prompts/new_chat`)](https://aistudio.google.com/prompts/new_chat)
+   - **Low-Bandwidth / Backup**: [Qwen Chat (`chat.qwenlm.ai`)](https://chat.qwenlm.ai/)
+2. **Step 1 — Copy Magic Prompt**: In **AiPatch**, click **`Copy Magic Prompt`** and paste it into your new chat first so the AI replies `Ready.`.
+3. **Step 2 — Enable Extras & URL Context**: Turn on AiPatch's Prompt Builder **Extras** (`@@PACK`, `@@GET`, Code Quality rules, custom notes) and enable **URL / URL Context** in your AI chat (e.g., AI Studio Tools).
+4. **Step 3 — Never Dump the Whole Project**: Share the high-level overview first (`=== PROJECT STRUCTURE ===`, `AGENTS.md`, `docs/TASKS.md`, `docs/WORLD_MAP.md`), then remind the AI of the standards and **only `@@PACK` the exact target area / §10 bundle** you want to fix or brainstorm.
+5. **Step 4 — Use Named Task & Agent Files (Coordination)**:
+   - If you have your own ideas or tasks, create files under **your own name** (for example: `docs/Mamad.TASKS.md` and `docs/Mamad.AGENTS.md`) so we know who owns what and can coordinate easily.
+   - Before starting, the AI should ask: *"Which task & agent file should we start from—yours (e.g., `Mamad`) or SilentWorld's main files (`AGENTS.md` / `docs/TASKS.md`)?"* to keep tokens minimal.
+   - If an idea still has bugs or rough/incomplete parts, write a short honest note right inside that task entry—and if you have a **better approach**, feel free to follow it cleanly while respecting `AGENTS.md` (`src/model/` pure TS, `<= 200` lines/file, Zero-GC, and `npm run map:check` + `npm run build`).
+6. **Step 5 — Sync Fixes & Updates Back**: Push your verified fixes or improvements and open a Pull Request so the main project stays in sync.
+
+### Host Your Own Preview on Cloudflare (Free Tier)
+You can spin up your own live version on **Cloudflare Workers Static Assets** in minutes:
+- Change `"name"` in `wrangler.jsonc` to your own Worker name, run `npm run build`, and run `npx wrangler deploy` (or `scripts/deploy.ps1`).
+- **Keep Asset Size Within Limits**: Never exceed Cloudflare's static asset limit (**25 MiB max per single file**) and keep `public/` strictly under SilentWorld's **50 MB total budget** (`<= 10 MB` per `.glb`, `1K` JPG textures).
+
+---
+
+## 🧭 In-Game World Map, Developer Inspectors & Custom Mountains
+
+### 1. Interactive World Map (`M`), Guiding Line & Fast Fly Travel (`F`)
+- Press **`M`** (or click **`🗺️ Map [M]`** on the top-left HUD) to open the interactive 2D world map showing every built zone, road, Mount Silent, Amusement Park, and your live directional arrow.
+- **Set & Follow a Guiding Line**: Click any landmark in the sidebar—or click any exact spot on the map—then close/toggle the map (`M` or **Go & Close**). A **3D glowing guiding ribbon + vertical sky beacon** stays drawn across the curved terrain straight to your destination, along with a compact HUD distance bar where you can toggle the line ON/OFF or clear it anytime.
+- **Fast Travel Tip (`F`)**: Distant peaks and zones are hundreds of meters apart—press **`F`** to turn on **Fly Mode** (`Space` Ascend · `Q` Descend · `Shift` Boost) to fly straight along the guiding line in seconds!
+
+### 2. Using `Alt+C` & `Shift+C` Developer JSON Outputs with AI
+Instead of guessing positions or dimensions (`AGENTS.md` §10), press these shortcuts in-game and paste the copied JSON straight into your AI chat:
+
+- **`Alt+C` (Exact Position, Yaw, Zone & Surface)**:
+  ```json
+  {"pos":[-66.95,0,56.24],"yaw":-3.14,"zone":"city_zoo","surface":"grass"}
+  ```
+  - `pos`: `[X, Y, Z]` in meters (`+X` East, `+Y` Up, `+Z` South).
+  - `yaw`: Heading in radians (`-3.14` ≈ facing `-Z` North).
+  - `zone` & `surface`: Current zone ID and physical terrain surface (`grass`, `cobble`, `asphalt`, `sand`, `mud`, `concrete`).
+
+- **`Shift+C` (Full 3D Object / Building / Rig Inspector)**:
+  Aim your crosshair at any building, animal, or vehicle (or press `Shift+C` while mounted) to copy its live world bounding dimensions (`sizeM`) and sub-part offsets (`parts` / `sockets`) relative to the object root:
+  ```json
+  {
+    "object": "city_zoo_view",
+    "kind": "building",
+    "sizeM": [89.36, 36.06, 72.44],
+    "parts": [
+      { "name": "Group", "size": [0.14, 1.06, 2.02], "pos": [-38, 0, 47.9] }
+    ]
+  }
+  ```
+  Paste this JSON to the AI when asking to add gates, resize walls, align sockets, or spawn new landmarks at exact coordinates.
+
+### 3. Example: Creating & Controlling a Custom Mountain (Coordinates, Radius & Height)
+SilentWorld shapes mountains mathematically in pure TypeScript (`src/model/world/AlpineBaseField.ts` + `TerrainSampler.ts`) so physics, trees, roads, and visuals always share the exact same elevation:
+
+```ts
+// Example inside src/model/world/AlpineBaseField.ts (or a new terrain feature helper)
+export const CUSTOM_PEAK = { x: 420, z: -720, radius: 220, peakHeight: 320 } as const;
+
+export function sampleCustomMountain(x: number, z: number, baseHeight: number) {
+  const dist = Math.hypot(x - CUSTOM_PEAK.x, z - CUSTOM_PEAK.z);
+  if (dist >= CUSTOM_PEAK.radius) return { height: baseHeight, rockMask: 0, snowMask: 0 };
+
+  const u = 1 - dist / CUSTOM_PEAK.radius; // 1 at summit, 0 at outer edge
+  const edgeFade = smoothstep(CUSTOM_PEAK.radius, CUSTOM_PEAK.radius - 45, dist);
+  const slope = Math.pow(u, 1.56) * CUSTOM_PEAK.peakHeight * edgeFade;
+  const height = baseHeight + slope;
+
+  return {
+    height,
+    rockMask: clamp(smoothstep(140, 290, height), 0, 1), // rocky cliffs above 140m
+    snowMask: clamp(smoothstep(260, 320, height), 0, 1)  // snow cap near summit
+  };
+}
+```
+
+- **Control everything precisely**: move `x, z` to place the peak (`Alt+C` / Map `M`), tune `radius` for footprint width, adjust `peakHeight` and exponent (`1.56` steep vs `2.0` sharp spire), flatten a plateau/helipad in `src/model/world/data/SurfaceZones.ts` (`flattenY`), run `npm run map:sync` + `npm run map:check`, then open the **Map (`M`)** and press **`F`** to fly straight to your new mountain!
 
 ---
 
@@ -374,6 +488,73 @@ powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1
 - **باغ‌وحش ۲۰ گونه‌ای، آکواریوم‌ها و آکواریوم آسمانی:** ۱۲ محوطه با شلترهای سه‌بعدی واقعی، مخزن کوسه و صخره، پالوداریوم قورباغه، پرندگان و **آکواریوم آسمانی حلقوی**—همراه با آپتیک پیشرفته آب (پرتوهای God-Ray، پنجره اسنل، موج‌های تعاملی، بازتاب آب و ساحل خیس).
 - **بوتیک ۷ لباسه (`E`)، گاراژ/اسپانر (`B`) و اول‌شخص واقعی (`V`):** تعویض بین ۷ استایل کاراکتر، اسپان خودرو یا حیوان با ذخیره محلی، و نمای اول‌شخص با نمایش کامل بدن و پاها.
 - **گرافیک هوشمند، زبان و منابع ۱۰۰٪ رایگان:** کنترل خودکار فریم (`PerformanceGovernor`)، پشتیبانی اختیاری از `FSR-CAS` و `Bloom`، بافت‌های `Poly Haven` (CC0)، کاراکتر `Quaternius` (CC0)، فیزیک `Rapier3D`، میزبانی رایگان `Cloudflare Workers` و تغییر آنی زبان بین **فارسی (راست‌به‌چپ)** و **انگلیسی** (`L`).
+
+### 🤝 راهنمای همکاری، استفاده از AiPatch و انتشار نسخه آنلاین شخصی
+
+برای اینکه خیلی سریع‌تر و با کمترین مصرف توکن روی **SilentWorld3D** کار کنید، به‌جای کپی کردن دستی کدها از **[AiPatch](https://github.com/NetForgeDev/AiPatch)** استفاده کنید؛ با این روش به‌جای بازنویسی کل فایل‌ها، فقط تغییر دقیق اعمال می‌شود و سرعت توسعه چند برابر می‌شود.
+
+**مثال کوتاه سرعت کار با AiPatch:**  
+به‌جای فرستادن یک فایل ۱۷۵ خطی و صبر کردن برای بازنویسی کل آن، هوش مصنوعی فقط حدود ۱۵ توکن خروجی می‌دهد و با یک کلیک روی فایل اعمال می‌شود:
+
+```text
+@@EDIT src/core/GameSettingsDefaults.ts
+@@SUB viewDistance: 380 @@> viewDistance: 420
+@@END
+```
+
+**مراحل پیشنهادی برای کار سریع و کم‌مصرف توکن:**
+1. **هوش مصنوعی پیشنهادی:**
+   - گزینه اصلی: [`aistudio.google.com/prompts/new_chat`](https://aistudio.google.com/prompts/new_chat)
+   - گزینه جایگزین (وقتی اینترنت ضعیف است یا بالا نمی‌آید): [`chat.qwenlm.ai`](https://chat.qwenlm.ai/)
+2. **ارسال Magic Prompt و تنظیمات اولیه:** اول در AiPatch روی **`Copy Magic Prompt`** بزنید و به هوش مصنوعی بدهید تا `Ready.` بدهد؛ سپس گزینه‌های **Extras** (مثل `@@PACK`، `@@GET` و قوانین کیفیت کد) و قابلیت **URL / URL Context** را روشن کنید.
+3. **کل پروژه را نفرستید!** اول فقط کلیات پروژه (`=== PROJECT STRUCTURE ===`، `AGENTS.md`، `docs/TASKS.md` و `docs/WORLD_MAP.md`) را بدهید تا معماری و استانداردها را یاد بگیرد، و برای اصلاح یا ایده‌پردازی فقط فایل‌های دقیق همان نقطه (باندل‌های §10 در `AGENTS.md`) را با `@@PACK` بفرستید.
+4. **ثبت تسک و فایل ایجنت با نام خودتان (برای هماهنگی):** اگر ایده یا تسک جدیدی دارید، فایل‌هایش را با نام خودتان بسازید (مثلاً `docs/Mamad.TASKS.md` و `docs/Mamad.AGENTS.md`) تا مشخص باشد مربوط به چه کسی است و هماهنگی راحت‌تر انجام شود. اگر ایده‌تان هنوز خطا یا بخش ناقصی دارد، خیلی کوتاه در همان تسک بنویسید؛ اگر هم روش بهتری بلد هستید با رعایت استانداردهای `AGENTS.md` (`<= 200` خط، جداسازی MVC-L و پاس شدن `npm run map:check` و `npm run build`) جلو بروید.
+5. **پرسش شروع جلسه (صرفه‌جویی در توکن):** هوش مصنوعی قبل از شروع از شما می‌پرسد که می‌خواهید از تسک و فایل ایجنت **خودتان** (مثلاً `Mamad`) شروع کنید یا فایل اصلی **SilentWorld**.
+6. **همگام‌سازی و انتشار روی کلادفلر خودتان:**
+   - هر باگی برطرف کردید یا قابلیتی اضافه کردید، روی گیت ارسال (PR) کنید تا با پروژه اصلی سینک شود.
+   - برای بالا آوردن نسخه آنلاین شخصی روی **Cloudflare Workers** رایگان، کافی است نام ورکر را در `wrangler.jsonc` به نام دلخواه خودتان تغییر دهید و `npm run build` و سپس `npx wrangler deploy` بزنید. حتماً حواستان باشد حجم فایل‌ها از محدودیت کلادفلر (حداکثر **۲۵ مگابایت** برای هر فایل استاتیک) و سقف **۵۰ مگابایت** کل پوشه `public/` بیشتر نشود.
+
+### 🧭 کار با نقشه داخل بازی (`M`)، ابزارهای مختصات (`Alt+C` / `Shift+C`) و ساخت کوه
+
+1. **نقشه تعاملی دنیا (`M`) + خط راهنمای سه‌بعدی + پرواز سریع (`F`):**
+   - با کلید **`M`** (یا دکمه **`🗺️ نقشه`** در HUD) نقشه کامل مناطق ساخته‌شده، جاده‌ها، قله Mount Silent، شهربازی و جهت حرکت خودتان را ببینید.
+   - روی هر مکان یا هر نقطه‌ای از نقشه کلیک کنید تا مقصد انتخاب شود؛ وقتی نقشه را ببندید (`M` یا دکمه **مسیریابی و بستن**)، یک **خط نورانی سه‌بعدی روی زمین + ستون نور در مقصد** کشیده می‌شود و نوار فاصله در بالای صفحه ظاهر می‌شود (می‌توانید خط را روشن/خاموش یا پاک کنید).
+   - **پرواز سریع (`F`):** برای رسیدن سریع و راحت به قله‌ها و مناطق دور، کلید **`F`** را بزنید (`Space` اوج‌گیری · `Q` فرود · `Shift` بوست سرعت) و مستقیم روی خط راهنما پرواز کنید!
+
+2. **کار با خروجی‌های JSON ابزارهای `Alt+C` و `Shift+C`:**
+   - با **`Alt+C`** مختصات دقیق، زاویه دید (`yaw`)، نام منطقه (`zone`) و جنس زمین (`surface`) کپی می‌شود:
+     `{"pos":[-66.95,0,56.24],"yaw":-3.14,"zone":"city_zoo","surface":"grass"}`
+   - با **`Shift+C`** (وقتی نشانه وسط صفحه روی ساختمان، حیوان یا خودرو است یا سوار وسیله هستید)، نام آبجکت، ابعاد کلی به متر (`sizeM`) و موقعیت دقیق قطعات داخلی (`parts` / `sockets`) کپی می‌شود تا هوش مصنوعی بدون حدس زدن، درب‌ها، دیوارها یا آبجکت جدید را دقیقاً در جای درست بگذارد.
+
+3. **مثال عملی ساخت و کنترل کوه با ارتفاع و مختصات:**
+   در `src/model/world/AlpineBaseField.ts` می‌توانید با مختصات `(x, z)`، شعاع پایه (`radius`)، ارتفاع قله (`peakHeight`) و ماسک صخره/برف (`rockMask` / `snowMask`) کوه بسازید و همه‌چیز را دقیق کنترل کنید:
+   ```ts
+   const CUSTOM_PEAK = { x: 420, z: -720, radius: 220, peakHeight: 320 };
+   const dist = Math.hypot(x - CUSTOM_PEAK.x, z - CUSTOM_PEAK.z);
+   if (dist < CUSTOM_PEAK.radius) {
+     const u = 1 - dist / CUSTOM_PEAK.radius;
+     const edgeFade = smoothstep(CUSTOM_PEAK.radius, CUSTOM_PEAK.radius - 45, dist);
+     const height = baseHeight + Math.pow(u, 1.56) * CUSTOM_PEAK.peakHeight * edgeFade;
+     const snowMask = clamp(smoothstep(260, 320, height), 0, 1);
+   }
+   ```
+   بعد از تنظیم مختصات یا اضافه کردن سطح صاف در `SurfaceZones.ts`، دستور `npm run map:sync` را بزنید و با نقشه **`M`** و حالت پرواز **`F`** مستقیم روی قله جدید فرود بیایید!
+
+### ⚡ دستورات ساده اجرا، بیلد و اروریابی سریع در VS Code
+در **VS Code** ترمینال را با کلید **`Ctrl + ~`** باز کنید و هر کدام از دستورهای زیر را بزنید:
+
+- **اجرای لوکال بازی (تست سریع با رفرش خودکار روی `localhost:5173`):**
+  `npm run dev`
+- **پیدا کردن خطاهای کد و TypeScript قبل از بیلد:**
+  `npm run typecheck` *(یا دیدن تب Problems با `Ctrl + Shift + M`)*
+- **چک کردن همگام‌سازی نقشه و تداخل مختصات (و آپدیت خودکار نقشه در صورت خطا):**
+  `npm run map:check` ← اگر خطای `OUT-OF-SYNC` داد بزنید: `npm run map:sync`
+- **بیلد نهایی نسخه انتشار (تایپ‌چک + ساخت پوشه `dist/`):**
+  `npm run build`
+- **تست لوکال نسخه بیلدشده:**
+  `npm run preview`
+- **اروریابی داخل مرورگر و بازی:** کلید **`F12`** (تب **Console**) را باز کنید و خطای قرمز یا خروجی **`Alt+C`** / **`Shift+C`** را مستقیم به هوش مصنوعی بدهید.
+- **انتشار نسخه آنلاین روی کلادفلر خودتان:** `npx wrangler deploy` *(اگر بار اول است اول `npx wrangler login` بزنید)*
 
 🎮 **اجرای آنلاین بدون نصب:** https://silent-world.amiralisalehpoor.workers.dev  
 ⭐ اگر پروژه برایتان جالب بود، یک **Star** در گیت‌هاب خیلی انرژی می‌ده!

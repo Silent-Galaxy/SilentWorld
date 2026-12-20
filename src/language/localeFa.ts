@@ -28,6 +28,18 @@ export const FA_LOCALE: LocaleDict = {
   spawnerClearAll: 'پاک کردن همه',
   spawnerEmpty: 'هنوز خودرو یا حیوانی اضافه نشده است.',
   spawnerAddedToast: 'در جلوی شما اضافه و ذخیره شد!',
+  mapBtn: 'نقشه [M]',
+  mapTitle: 'نقشه دنیا و مسیریاب',
+  mapResetView: 'نمای پیش‌فرض',
+  mapGoClose: 'مسیریابی و بستن [M]',
+  mapLineOn: 'خط راهنما: روشن',
+  mapLineOff: 'خط راهنما: خاموش',
+  mapFlyBtn: 'پرواز [F]',
+  mapFlyActive: 'در حال پرواز [F]',
+  mapClear: 'پاک کردن',
+  mapClickHint: 'کلیک روی نقشه یا مکان برای خط‌کشی · اسکرول زوم · درگ جابه‌جایی',
+  mapFlyTip: 'نکته: برای رفتن سریع‌تر به قله‌ها و مناطق دور کلید F (پرواز) را بزنید — Space بالا · Q پایین · Shift بوست سرعت!',
+
   altitude: 'ارتفاع',
   tires: 'سلامت لاستیک',
   staminaLabel: 'استقامت',
@@ -91,11 +103,11 @@ export const FA_LOCALE: LocaleDict = {
     interact: 'سوار/پیاده', camera: 'دوربین', fly: 'پرواز', lights: 'چراغ'
   },
   controlsHints: {
-    foot: 'WASD حرکت | Shift دویدن | C/Ctrl نشستن | H غذا به اسب | B گاراژ/حیوان | E سوار/بوتیک | F پرواز | V دوربین | Esc تنظیمات',
+    foot: 'WASD حرکت | Shift دویدن | C/Ctrl نشستن | M نقشه | F پرواز | H غذا به اسب | B گاراژ/حیوان | E سوار/بوتیک | V دوربین | Esc تنظیمات',
     fly: 'WASD پرواز | Space اوج‌گیری | Q فرود | Shift بوست سرعت | F خروج از پرواز | V دوربین | T زمان',
-    car: 'W/S گاز و ترمز | A/D فرمان | Space ترمزدستی | H چراغ | G هندلینگ | V دوربین | R صاف‌کردن | E پیاده',
-    horse: 'W/S حرکت | A/D هدایت | Shift تاخت | Space پرش | V دوربین | R صاف‌کردن | E پیاده',
-    heli: 'W حرکت | A/D چرخش | Space ارتفاع+ | Q ارتفاع- | Shift بوست | H نورافکن | V دوربین | E خروج'
+    car: 'W/S گاز و ترمز | A/D فرمان | Space ترمزدستی | M نقشه | H چراغ | G هندلینگ | V دوربین | R صاف‌کردن | E پیاده',
+    horse: 'W/S حرکت | A/D هدایت | Shift تاخت | Space پرش | M نقشه | V دوربین | R صاف‌کردن | E پیاده',
+    heli: 'W حرکت | A/D چرخش | Space ارتفاع+ | Q ارتفاع- | Shift بوست | M نقشه | H نورافکن | V دوربین | E خروج'
   },
   touchModeLabels: {
     ascend: 'بالا', descend: 'پایین', boost: 'بوست', land: 'فرود',

@@ -31,6 +31,17 @@ export interface LocaleDict {
   readonly spawnerClearAll: string;
   readonly spawnerEmpty: string;
   readonly spawnerAddedToast: string;
+  readonly mapBtn: string;
+  readonly mapTitle: string;
+  readonly mapResetView: string;
+  readonly mapGoClose: string;
+  readonly mapLineOn: string;
+  readonly mapLineOff: string;
+  readonly mapFlyBtn: string;
+  readonly mapFlyActive: string;
+  readonly mapClear: string;
+  readonly mapClickHint: string;
+  readonly mapFlyTip: string;
   readonly altitude: string;
   readonly tires: string;
   readonly staminaLabel: string;

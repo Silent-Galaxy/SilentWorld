@@ -28,6 +28,18 @@ export const EN_LOCALE: LocaleDict = {
   spawnerClearAll: 'Clear All',
   spawnerEmpty: 'No custom vehicles or animals saved yet.',
   spawnerAddedToast: 'Spawned & saved in front of you!',
+  mapBtn: 'Map [M]',
+  mapTitle: 'World Map & Waypoint Guide',
+  mapResetView: 'Reset View',
+  mapGoClose: 'Go & Close [M]',
+  mapLineOn: 'Line: ON',
+  mapLineOff: 'Line: OFF',
+  mapFlyBtn: 'Fly [F]',
+  mapFlyActive: 'Flying [F]',
+  mapClear: 'Clear',
+  mapClickHint: 'Click map or POI to set route · Scroll to zoom · Drag to pan',
+  mapFlyTip: 'Tip: Press F to toggle Fly Mode (Space Up · Q Down · Shift Boost) to reach distant peaks & zones much faster!',
+
   altitude: 'Altitude',
   tires: 'Tires',
   staminaLabel: 'Stamina',
@@ -91,11 +103,11 @@ export const EN_LOCALE: LocaleDict = {
     interact: 'Action', camera: 'Camera', fly: 'Fly', lights: 'Lights'
   },
   controlsHints: {
-    foot: 'WASD Move | Shift Sprint | C/Ctrl Crouch | H Feed Horse | B Spawn | E Action | F Fly | V Cam | Esc Settings',
+    foot: 'WASD Move | Shift Sprint | C/Ctrl Crouch | M Map | F Fly | H Feed Horse | B Spawn | E Action | V Cam | Esc Settings',
     fly: 'WASD Fly | Space Ascend | Q Descend | Shift Boost | F Exit Fly | V Cam | T Time',
-    car: 'W/S Gas & Brake | A/D Steer | Space Handbrake | H Lights | G Handling | V Cam | R Recover | E Exit',
-    horse: 'W/S Ride | A/D Steer | Shift Gallop | Space Jump | V Cam | R Recover | E Dismount',
-    heli: 'W Thrust | A/D Yaw | Space Climb | Q Descend | Shift Boost | H Light | V Cam | E Exit'
+    car: 'W/S Gas & Brake | A/D Steer | Space Handbrake | M Map | H Lights | G Handling | V Cam | R Recover | E Exit',
+    horse: 'W/S Ride | A/D Steer | Shift Gallop | Space Jump | M Map | V Cam | R Recover | E Dismount',
+    heli: 'W Thrust | A/D Yaw | Space Climb | Q Descend | Shift Boost | M Map | H Light | V Cam | E Exit'
   },
   touchModeLabels: {
     ascend: 'Up', descend: 'Down', boost: 'Boost', land: 'Land',

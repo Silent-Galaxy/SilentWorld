@@ -21,6 +21,9 @@ import { TREE_WIND_UNIFORMS } from './TreeWindShader.ts';
 import { AQUARIUM_FX_UNIFORMS } from './WaterShaderEffects.ts';
 import { SHARED_WATER_SKY } from './StylizedWaterShader.ts';
 import { runShaderWarmupSweep } from './ShaderWarmup.ts';
+import { WaypointGuideView } from './WaypointGuideView.ts';
+import type { WorldWaypoint } from '../../model/world/WorldMapPois.ts';
+
 
 export interface RenderStats {
   readonly drawCalls: number;
@@ -42,6 +45,10 @@ export class SceneManager {
   private readonly planetView: PlanetGlobeView;
   private readonly alpineMountain: AlpineMountainView;
   private readonly entityViews: EntityViewsManager;
+  private readonly waypointGuide: WaypointGuideView;
+  private activeWaypoint: WorldWaypoint | null = null;
+  private waypointLineVisible = true;
+
   private readonly chunkGroups = new Map<string, THREE.Group>();
   private readonly buildQueue: ChunkModelData[] = [];
   private readonly postProcess: PostProcessPipeline;
@@ -99,6 +106,8 @@ export class SceneManager {
     this.underwaterFx = new UnderwaterEffects(this.scene);
     this.atmosphere.registerObjectMaterials(this.scene);
     this.entityViews = new EntityViewsManager(this.scene, (obj) => this.atmosphere.registerObjectMaterials(obj), this.textures, this.palette);
+    this.waypointGuide = new WaypointGuideView(this.scene);
+
     this.postProcess = new PostProcessPipeline(this.renderer, this.scene, this.camera);
     this.postProcess.setPixelRatio(dpr);
 
@@ -227,6 +236,8 @@ export class SceneManager {
     if (!this.inWarmup) {
       this.lakeReflection.update(this.renderer, this.scene, this.camera, snapshot, budget, this.isMobile || this.isLowPreset || this.shadowQualitySetting === 'off');
     }
+    this.waypointGuide.update(snapshot.x, snapshot.y, snapshot.z, this.activeWaypoint, this.waypointLineVisible, dt);
+
     this.renderer.toneMappingExposure = this.atmosphere.getExposure();
     this.postProcess.render(this.allowBloom, this.atmosphere.getBloomStrength());
   }
@@ -243,6 +254,11 @@ export class SceneManager {
     const raw = this.fpsGuardEnabled ? this.governor.budget : 1.0;
     return this.isMobile ? Math.min(0.62, raw) : raw;
   }
+  public setWaypointGuide(wp: WorldWaypoint | null, visible: boolean): void {
+    this.activeWaypoint = wp;
+    this.waypointLineVisible = visible;
+  }
+
 
   public inspectEntity(snapshot: WorldSnapshot): string {
     return this.entityViews.inspectFocusedEntity(snapshot, this.camera);
@@ -318,6 +334,7 @@ export class SceneManager {
     for (const key of Array.from(this.chunkGroups.keys())) this.removeChunk(key);
     this.entityViews.dispose();
     this.alpineMountain.dispose();
+    this.waypointGuide.dispose();
     this.underwaterFx.dispose();
     this.waterRipples.dispose();
     this.lakeReflection.dispose();

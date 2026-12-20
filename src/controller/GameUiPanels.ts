@@ -4,6 +4,9 @@ import { IRANIAN_CAR_PRESETS } from '../model/entities/vehicle/IranianCarPresets
 import type { CarPresetId } from '../model/entities/vehicle/VehicleTypes.ts';
 import type { PlayerSkinId } from '../model/world/data/WardrobeConfig.ts';
 import type { WorldModel, WorldSnapshot } from '../model/world/WorldModel.ts';
+import type { WorldWaypoint } from '../model/world/WorldMapPois.ts';
+import { WorldMapPanel } from '../view/ui/WorldMapPanel.ts';
+
 import { HandlingPanel } from '../view/ui/HandlingPanel.ts';
 import { SettingsPanel } from '../view/ui/SettingsPanel.ts';
 import { SpawnerPanel } from '../view/ui/SpawnerPanel.ts';
@@ -20,6 +23,8 @@ export class GameUiPanels {
   private readonly spawnerPanel: SpawnerPanel;
   private readonly settingsPanel: SettingsPanel;
   private readonly touchOverlay: TouchControlsOverlay;
+  private readonly worldMapPanel: WorldMapPanel;
+
 
   constructor(
     container: HTMLElement,
@@ -29,8 +34,11 @@ export class GameUiPanels {
     private readonly input: InputController,
     initialSettings: GameSettings,
     onApplySettings: (next: GameSettings) => void,
-    onResetSettings: () => GameSettings
+    onResetSettings: () => GameSettings,
+    onWaypointChange: (wp: WorldWaypoint | null, lineVisible: boolean) => void
   ) {
+    this.worldMapPanel = new WorldMapPanel(container, langMgr, { onToggleFly: () => world.toggleFly(), onWaypointChange });
+
     this.settings = initialSettings;
     this.handlingPanel = new HandlingPanel(container, langMgr, {
       onChange: (presetId, patch) => world.updatePresetHandling(presetId, patch),
@@ -114,6 +122,8 @@ export class GameUiPanels {
       this.wardrobePanel.setOpen(false, snap.playerSkinId);
     }
     this.touchOverlay.update(snap);
+    this.worldMapPanel.update(snap);
+
   }
 
   public handleEnterExit(): void {
@@ -128,25 +138,30 @@ export class GameUiPanels {
   }
 
   public toggleSettings(): void {
-    if (this.settingsPanel.isOpen()) {
-      this.settingsPanel.setOpen(false);
-      return;
-    }
-    this.handlingPanel.setOpen(false, null, null);
-    this.wardrobePanel.setOpen(false, this.world.getSnapshot().playerSkinId);
-    this.spawnerPanel.setOpen(false);
+    if (this.worldMapPanel.isOpen()) { this.worldMapPanel.setOpen(false); return; }
+    if (this.settingsPanel.isOpen()) { this.settingsPanel.setOpen(false); return; }
+    this.closeAllPanels();
     this.settingsPanel.setOpen(true, this.world.getSnapshot().timeHours);
   }
 
   public toggleSpawner(): void {
-    if (this.spawnerPanel.isOpen()) {
-      this.spawnerPanel.setOpen(false);
-      return;
-    }
+    if (this.spawnerPanel.isOpen()) { this.spawnerPanel.setOpen(false); return; }
+    this.closeAllPanels();
+    this.spawnerPanel.setOpen(true);
+  }
+
+  public toggleMap(): void {
+    if (this.worldMapPanel.isOpen()) { this.worldMapPanel.setOpen(false); return; }
+    this.closeAllPanels();
+    this.worldMapPanel.setOpen(true, this.world.getSnapshot());
+  }
+
+  private closeAllPanels(): void {
     this.handlingPanel.setOpen(false, null, null);
     this.wardrobePanel.setOpen(false, this.world.getSnapshot().playerSkinId);
     this.settingsPanel.setOpen(false);
-    this.spawnerPanel.setOpen(true);
+    this.spawnerPanel.setOpen(false);
+    this.worldMapPanel.setOpen(false);
   }
 
   public toggleHandling(): void {

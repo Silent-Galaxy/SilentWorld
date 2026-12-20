@@ -43,7 +43,9 @@ export class GameController {
       onOpenSettings: () => this.panels.toggleSettings(),
       onCycleTime: () => this.world.cycleTimeOfDay(),
       onToggleCamera: () => this.world.toggleCameraView(),
-      onCopyCoords: () => this.copyCurrentCoords()
+      onCopyCoords: () => this.copyCurrentCoords(),
+      onOpenMap: () => this.panels.toggleMap()
+
     });
     this.audio = new VehicleAudio();
     this.explorerAudio = new ExplorerAudio();
@@ -62,6 +64,8 @@ export class GameController {
       onToggleSpawner: () => this.panels.toggleSpawner(),
       onToggleCamera: () => this.world.toggleCameraView(),
       onToggleSettings: () => this.panels.toggleSettings(),
+      onToggleMap: () => this.panels.toggleMap(),
+
       onLookDelta: (dy, dp) => this.world.applyLookDelta(dy, dp),
       onUserGesture: () => {
         this.audio.unlock();
@@ -78,7 +82,8 @@ export class GameController {
         this.applyAllSettings(def);
         this.hud.showCopiedToast(this.langMgr.t.settingsResetToast);
         return def;
-      }
+      },
+      (wp, visible) => this.sceneMgr.setWaypointGuide(wp, visible)
     );
     this.applyAllSettings(this.settings, false);
     this.loadingOverlay = new LoadingOverlay(container, this.langMgr);
