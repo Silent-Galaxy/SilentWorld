@@ -130,6 +130,9 @@ export function tickBird(
       if (nxt) {
         b.pendingPerch = nxt;
         launchFlight(b, nxt.pos, false);
+      } else {
+        b.behaviorState = 'bird_perched';
+        b.timer = 1.8;
       }
     }
     a.update(dt);

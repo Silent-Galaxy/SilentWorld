@@ -1,7 +1,11 @@
 import * as THREE from 'three';
+import { getVehicleCompartments } from '../../model/entities/vehicle/VehicleCompartments.ts';
 import type { CarPresetId, CarSpec } from '../../model/entities/vehicle/VehicleTypes.ts';
+import { boxPart, buildLowerBodyGeo, buildSteerGeo, getSharedWheelGeos, type SharedWheelGeos } from './CarPartGeos.ts';
 import { mergeNormalizedGeos } from './DisposableGroup.ts';
 import { applyWorldCurvature } from './WorldCurveShader.ts';
+
+export { getSharedWheelGeos, type SharedWheelGeos };
 
 export interface MergedCarPresetGeos {
   readonly paintGeo: THREE.BufferGeometry;
@@ -21,11 +25,6 @@ export interface MergedCarPresetGeos {
   readonly doorPos: THREE.Vector3;
 }
 
-export interface SharedWheelGeos {
-  readonly tireGeo: THREE.BufferGeometry;
-  readonly rimGeo: THREE.BufferGeometry;
-}
-
 export interface SculptedCarParts {
   readonly body: THREE.Group;
   readonly steeringWheel: THREE.Group;
@@ -34,44 +33,16 @@ export interface SculptedCarParts {
 }
 
 const PRESET_CACHE = new Map<CarPresetId, MergedCarPresetGeos>();
-let cachedWheelGeos: SharedWheelGeos | null = null;
-
-function boxPart(w: number, h: number, d: number, x: number, y: number, z: number, rx = 0, ry = 0): THREE.BufferGeometry {
-  const g = new THREE.BoxGeometry(w, h, d);
-  if (rx !== 0) g.rotateX(rx);
-  if (ry !== 0) g.rotateY(ry);
-  g.translate(x, y, z);
-  return g;
-}
-
-function buildLowerBodyGeo(spec: CarSpec): THREE.BufferGeometry {
-  const hl = spec.length * 0.49;
-  const s = new THREE.Shape();
-  s.moveTo(-hl, 0.24);
-  s.lineTo(hl, 0.24);
-  s.lineTo(hl, 0.58);
-  s.lineTo(hl * 0.86, 0.72);
-  s.lineTo(hl * 0.34, 0.76);
-  s.lineTo(-hl * 0.58, 0.76);
-  s.lineTo(-hl, spec.style === 'pickup' ? 0.86 : 0.72);
-  s.closePath();
-  const lowerW = spec.width * 0.78;
-  const g = new THREE.ExtrudeGeometry(s, {
-    depth: lowerW, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.04, bevelSegments: 3
-  });
-  g.translate(0, 0, -lowerW * 0.5);
-  g.rotateY(Math.PI / 2);
-  return g;
-}
 
 export function getCarPresetGeos(spec: CarSpec): MergedCarPresetGeos {
   const hit = PRESET_CACHE.get(spec.presetId);
   if (hit) return hit;
 
+  const comp = getVehicleCompartments(spec);
   const isPickup = spec.style === 'pickup';
   const lowerW = spec.width * 0.78;
   const cabW = spec.width * 0.74;
-  const roofH = isPickup ? 1.56 : 1.42;
+  const roofH = comp.chassis.maxY;
   const roofFrontZ = isPickup ? -spec.length * 0.14 : -spec.length * 0.1;
   const roofRearZ = isPickup ? spec.length * 0.04 : spec.length * 0.26;
   const aBottomZ = isPickup ? -spec.length * 0.22 : -spec.length * 0.24;
@@ -90,7 +61,7 @@ export function getCarPresetGeos(spec: CarSpec): MergedCarPresetGeos {
   }
 
   const interiorParts: THREE.BufferGeometry[] = [boxPart(cabW * 0.94, 0.22, 0.28, 0, 0.76, aBottomZ + 0.14)];
-  const seatZ = isPickup ? -0.04 : 0.06;
+  const seatZ = comp.driverSeatLocal[2];
   for (const sx of [-1, 1]) {
     interiorParts.push(
       boxPart(0.42, 0.09, 0.44, sx * spec.width * 0.19, 0.48, seatZ),
@@ -117,25 +88,22 @@ export function getCarPresetGeos(spec: CarSpec): MergedCarPresetGeos {
   ];
 
   const doorLen = Math.max(0.82, cBottomZ - aBottomZ - 0.12) * 0.52;
-  const doorPos = new THREE.Vector3(-lowerW * 0.51, 0.52, aBottomZ);
+  const doorPos = new THREE.Vector3(...comp.doorLocal);
   const doorPaintParts = [boxPart(0.055, 0.46, doorLen, 0, 0.02, doorLen * 0.5)];
   const doorTrimParts = [
     boxPart(0.03, 0.035, 0.14, -0.032, 0.14, doorLen * 0.78),
     boxPart(0.16, 0.08, 0.1, -0.07, 0.32, 0.1)
   ];
 
-  const col = new THREE.CylinderGeometry(0.024, 0.028, 0.18, 8);
-  col.rotateX(Math.PI / 2);
-  col.translate(0, 0, -0.09);
-  const rim = new THREE.TorusGeometry(0.155, 0.018, 8, 20);
-  const hub = new THREE.CylinderGeometry(0.04, 0.04, 0.03, 10);
-  hub.rotateX(Math.PI / 2);
-  const steerGeo = mergeNormalizedGeos([col, rim, boxPart(0.28, 0.024, 0.018, 0, 0, 0), hub]);
-
   const paintGeo = mergeNormalizedGeos(paintParts);
   const trimGeo = mergeNormalizedGeos(trimParts);
   const doorPaintGeo = mergeNormalizedGeos(doorPaintParts);
   const doorTrimGeo = mergeNormalizedGeos(doorTrimParts);
+  const hl = comp.headlightL;
+  const hr = comp.headlightR;
+  const tl = comp.taillightL;
+  const tr = comp.taillightR;
+
   const bundle: MergedCarPresetGeos = {
     paintGeo,
     trimGeo,
@@ -145,34 +113,22 @@ export function getCarPresetGeos(spec: CarSpec): MergedCarPresetGeos {
     doorTrimGeo,
     fullPaintGeo: mergeNormalizedGeos([paintGeo.clone(), doorPaintGeo.clone().translate(doorPos.x, doorPos.y, doorPos.z)]),
     fullTrimGeo: mergeNormalizedGeos([trimGeo.clone(), doorTrimGeo.clone().translate(doorPos.x, doorPos.y, doorPos.z)]),
-    steerGeo,
-    steerPos: new THREE.Vector3(-spec.width * 0.19, 0.86, aBottomZ + 0.34),
-    steerRotX: 0.42,
+    steerGeo: buildSteerGeo(),
+    steerPos: new THREE.Vector3(...comp.steerLocal),
+    steerRotX: comp.steerRotX,
     headGeo: mergeNormalizedGeos([
-      boxPart(0.32, 0.12, 0.08, -spec.width * 0.32, 0.54, -spec.length * 0.51),
-      boxPart(0.32, 0.12, 0.08, spec.width * 0.32, 0.54, -spec.length * 0.51)
+      boxPart(hl.size[0], hl.size[1], hl.size[2], hl.center[0], hl.center[1], hl.center[2]),
+      boxPart(hr.size[0], hr.size[1], hr.size[2], hr.center[0], hr.center[1], hr.center[2])
     ]),
     tailGeo: mergeNormalizedGeos([
-      boxPart(0.32, 0.12, 0.08, -spec.width * 0.32, 0.54, spec.length * 0.51),
-      boxPart(0.32, 0.12, 0.08, spec.width * 0.32, 0.54, spec.length * 0.51)
+      boxPart(tl.size[0], tl.size[1], tl.size[2], tl.center[0], tl.center[1], tl.center[2]),
+      boxPart(tr.size[0], tr.size[1], tr.size[2], tr.center[0], tr.center[1], tr.center[2])
     ]),
-    driverSeatPos: new THREE.Vector3(-spec.width * 0.19, 0.53, seatZ),
+    driverSeatPos: new THREE.Vector3(...comp.driverSeatLocal),
     doorPos
   };
   PRESET_CACHE.set(spec.presetId, bundle);
   return bundle;
-}
-
-export function getSharedWheelGeos(): SharedWheelGeos {
-  if (cachedWheelGeos) return cachedWheelGeos;
-  const tire = new THREE.CylinderGeometry(0.34, 0.34, 0.23, 20);
-  tire.rotateZ(Math.PI / 2);
-  const parts: THREE.BufferGeometry[] = [tire];
-  for (let i = 0; i < 3; i++) parts.push(boxPart(0.25, 0.38, 0.045, 0, 0, 0, (i * Math.PI) / 3));
-  const rim = new THREE.CylinderGeometry(0.22, 0.22, 0.24, 14);
-  rim.rotateZ(Math.PI / 2);
-  cachedWheelGeos = { tireGeo: mergeNormalizedGeos(parts), rimGeo: mergeNormalizedGeos([rim]) };
-  return cachedWheelGeos;
 }
 
 export function buildSculptedCarBody(spec: CarSpec, trackMat: <T extends THREE.Material>(m: T) => T): SculptedCarParts {

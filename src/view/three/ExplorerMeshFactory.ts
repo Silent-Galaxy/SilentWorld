@@ -1,18 +1,26 @@
 import * as THREE from 'three';
+import { clamp, normAngle } from '../../core/MathUtils.ts';
+import { HELI_COMPARTMENTS } from '../../model/entities/helicopter/HeliCompartments.ts';
 import { IRANIAN_CAR_PRESETS } from '../../model/entities/vehicle/IranianCarPresets.ts';
-import type { PlayerSkinId } from '../../model/world/data/WardrobeConfig.ts';
+import { getVehicleCompartments } from '../../model/entities/vehicle/VehicleCompartments.ts';
 import type { WorldSnapshot } from '../../model/world/WorldModel.ts';
 import { DisposableGroup } from './DisposableGroup.ts';
 import { applyFootPostureLayer } from './ExplorerAirPosture.ts';
-import { disposeSkinRig, loadExplorerSkinRig, selectLocoSlot, transitionClipAction, type LoadedSkinRig } from './ExplorerClipLoader.ts';
+import { ExplorerAfkEffects } from './ExplorerAfkEffects.ts';
+import { applyGroundedCrouchPose } from './ExplorerCrouchSolver.ts';
 import { applyHumanProceduralGait } from './ExplorerGaitSolver.ts';
-import { applyMountedSkinnedPose } from './ExplorerPoseBinder.ts';
+import { applyHorseMountedPose, placeRiderOnMount, solveTwoBoneIk } from './ExplorerLimbIk.ts';
+import { aimBone, applyMountedSkinnedPose, stabilizeStandingIdle } from './ExplorerPoseBinder.ts';
 import { buildSculptedExplorer } from './ExplorerSculptBuilder.ts';
+import { attachHeadShadowHooks, createExplorerSkinController } from './ExplorerSkinCache.ts';
 import type { ModelAssetLoader } from './ModelAssetLoader.ts';
 import type { MountSocketRefs } from './RigSockets.ts';
+import type { TexturePack } from './TextureLibrary.ts';
 
 export interface ExplorerVisual {
   readonly group: THREE.Group;
+  getEyeWorldPosition(out: THREE.Vector3): boolean;
+  getRightHandPose(posOut: THREE.Vector3, quatOut: THREE.Quaternion): boolean;
   whenReady(): Promise<void>;
   update(
     snap: WorldSnapshot,
@@ -24,122 +32,49 @@ export interface ExplorerVisual {
   dispose(): void;
 }
 
-const MAX_CACHED_SKINS = 3;
-
-
-function placeMountedRider(
-  group: THREE.Group,
-  sockets: MountSocketRefs | undefined,
-  mountQ: THREE.Quaternion,
-  pelvisOffset: number,
-  fallbackLocal: THREE.Vector3,
-  worldBaseX: number,
-  worldBaseY: number,
-  worldBaseZ: number,
-  seatWorldPos: THREE.Vector3,
-  localSeat: THREE.Vector3,
-  flipYQ: THREE.Quaternion
-): void {
-  if (sockets) {
-    sockets.seat.getWorldPosition(seatWorldPos);
-    localSeat.set(0, -pelvisOffset, 0).applyQuaternion(mountQ);
-    group.position.set(seatWorldPos.x + localSeat.x, seatWorldPos.y + localSeat.y, seatWorldPos.z + localSeat.z);
-  } else {
-    fallbackLocal.applyQuaternion(mountQ);
-    group.position.set(worldBaseX + fallbackLocal.x, worldBaseY + fallbackLocal.y, worldBaseZ + fallbackLocal.z);
-  }
-  group.quaternion.copy(mountQ).multiply(flipYQ);
-}
-
 export function createExplorerVisual(
   assetLoader: ModelAssetLoader,
-  onAttachCsm?: (obj: THREE.Object3D) => void
+  onAttachCsm?: (obj: THREE.Object3D) => void,
+  textures?: TexturePack
 ): ExplorerVisual {
   const res = new DisposableGroup();
-  const rig = buildSculptedExplorer(res.trackMat, res.trackGeo);
+  const rig = buildSculptedExplorer(res.trackMat, res.trackGeo, textures);
+  const afkFx = new ExplorerAfkEffects();
   const group = new THREE.Group();
   group.rotation.order = 'YXZ';
   group.add(rig.group);
   onAttachCsm?.(group);
-
-  const skinCache = new Map<PlayerSkinId, LoadedSkinRig>();
-  const loadingSkins = new Set<PlayerSkinId>();
-  let desiredSkinId: PlayerSkinId = 'explorer';
-  let activeSkin: LoadedSkinRig | null = null;
-  let activeAct: THREE.AnimationAction | null = null;
-  let activeSlot = 'idle';
-  let disposed = false;
-  let resolveInit: (() => void) | null = null;
-  const initPromise = new Promise<void>((r) => { resolveInit = r; });
-
-  let fallbackDisposed = false;
-  const activateSkin = (next: LoadedSkinRig): void => {
-    if (activeSkin && activeSkin !== next) activeSkin.root.visible = false;
-    if (!fallbackDisposed) {
-      fallbackDisposed = true;
-      group.remove(rig.group);
-      res.dispose();
-    }
-    next.root.visible = true;
-    activeSkin = next;
-    activeSlot = 'idle';
-    activeAct = next.clips.idle;
-    activeAct?.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
-    // Refresh LRU order & evict stale skins beyond cache limit.
-    skinCache.delete(next.skinId);
-    skinCache.set(next.skinId, next);
-    while (skinCache.size > MAX_CACHED_SKINS) {
-      const oldestKey = skinCache.keys().next().value;
-      if (!oldestKey || oldestKey === next.skinId) break;
-      const old = skinCache.get(oldestKey);
-      skinCache.delete(oldestKey);
-      if (old) {
-        group.remove(old.root);
-        disposeSkinRig(old);
-      }
-    }
-  };
-
-  const requestSkin = (skinId: PlayerSkinId): void => {
-    desiredSkinId = skinId;
-    const cached = skinCache.get(skinId);
-    if (cached) {
-      activateSkin(cached);
-      return;
-    }
-    if (loadingSkins.has(skinId)) return;
-    loadingSkins.add(skinId);
-    void loadExplorerSkinRig(assetLoader, skinId).then((loaded) => {
-      loadingSkins.delete(skinId);
-      if (disposed || !loaded) {
-        resolveInit?.();
-        resolveInit = null;
-        return;
-      }
-      loaded.root.visible = false;
-      group.add(loaded.root);
-      onAttachCsm?.(loaded.root);
-      skinCache.set(skinId, loaded);
-      if (desiredSkinId === skinId) activateSkin(loaded);
-      resolveInit?.();
-      resolveInit = null;
-    });
-  };
-
-  requestSkin('explorer');
+  const skins = createExplorerSkinController(assetLoader, group, rig.group, res, onAttachCsm);
+  let fpHideHead = false;
+  const rigHeadMeshes: THREE.Mesh[] = [];
+  const rigHeadNodes: readonly THREE.Object3D[] = [rig.head];
+  rig.head.traverse((o) => { if ((o as THREE.Mesh).isMesh) rigHeadMeshes.push(o as THREE.Mesh); });
+  attachHeadShadowHooks(rigHeadMeshes, () => fpHideHead, () => rigHeadNodes);
 
   let idleClock = 0;
   const mountQ = new THREE.Quaternion();
   const flipYQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
-  const horseEuler = new THREE.Euler(0, 0, 0, 'YXZ');
   const localSeat = new THREE.Vector3();
-  const seatWorldPos = new THREE.Vector3();
+  const eyeOffset = new THREE.Vector3();
 
   return {
     group,
-    whenReady(): Promise<void> {
-      return initPromise;
+    getEyeWorldPosition(out: THREE.Vector3): boolean {
+      const headNode = skins.getActive()?.bones.head ?? rig.head;
+      group.updateMatrixWorld(true);
+      headNode.getWorldPosition(out);
+      eyeOffset.set(0, 0.06, -0.17).applyQuaternion(group.quaternion);
+      out.add(eyeOffset);
+      return true;
     },
+    getRightHandPose(posOut: THREE.Vector3, quatOut: THREE.Quaternion): boolean {
+      const handNode = skins.getActive()?.bones.handR ?? rig.rightArm.end;
+      group.updateMatrixWorld(true);
+      handNode.getWorldPosition(posOut);
+      handNode.getWorldQuaternion(quatOut);
+      return true;
+    },
+    whenReady: () => skins.whenReady(),
     update(
       snap: WorldSnapshot,
       horseSockets?: MountSocketRefs,
@@ -148,66 +83,106 @@ export function createExplorerVisual(
       dt = 0.016
     ): void {
       idleClock += dt;
-      if (snap.playerSkinId !== desiredSkinId) requestSkin(snap.playerSkinId);
+      if (afkFx.group.parent !== group.parent && group.parent) group.parent.add(afkFx.group);
+      afkFx.updateFlies(snap, idleClock);
+      skins.syncSkin(snap.playerSkinId);
 
+      const activeSkin = skins.getActive();
       const hiddenInOpaqueCabin =
         (snap.mountKind === 'car' && Boolean(carSockets?.opaqueCabin)) ||
         (snap.mountKind === 'heli' && Boolean(heliSockets?.opaqueCabin));
-      group.visible = snap.thirdPerson && !hiddenInOpaqueCabin;
+      const isFirstPersonCam = !snap.thirdPerson && snap.mountKind !== 'heli';
+      const isFirstPersonFoot = isFirstPersonCam && snap.mountKind === 'foot';
+      const showFirstPersonHorse = isFirstPersonCam && snap.mountKind === 'horse';
+      const hideHead = isFirstPersonCam;
+      fpHideHead = hideHead;
+      skins.setHeadHidden(hideHead);
+      if (activeSkin?.bones.neck) activeSkin.bones.neck.scale.setScalar(1);
+      if (activeSkin?.bones.head) activeSkin.bones.head.scale.setScalar(1);
+      rig.head.scale.setScalar(1);
+      rig.head.visible = true;
+      group.visible = !hiddenInOpaqueCabin;
       if (!group.visible) return;
 
       const mounted = snap.mountKind !== 'foot';
+      const relMoveYaw = isFirstPersonFoot ? normAngle(snap.explorerYaw - snap.camYaw) : 0;
+      const reverseMove = isFirstPersonFoot && snap.speed > 0.28 && Math.abs(relMoveYaw) > 1.85;
       const seatScale = snap.mountKind === 'car' ? 0.84 : snap.mountKind === 'heli' ? 0.86 : 1.0;
       group.scale.setScalar(seatScale);
       const pelvisOffset = (activeSkin ? activeSkin.restPelvisHeight : 0) * seatScale;
 
       if (snap.mountKind === 'horse') {
-        const h = snap.horse;
-        horseEuler.set(h.pitchTilt * 0.4, h.yaw, h.bankTilt * 0.45, 'YXZ');
-        mountQ.setFromEuler(horseEuler);
-        if (horseSockets) {
-          horseSockets.seat.getWorldPosition(seatWorldPos);
-          group.position.set(seatWorldPos.x, seatWorldPos.y - pelvisOffset + 0.03, seatWorldPos.z);
-        } else {
-          localSeat.set(0, 1.59 - pelvisOffset, 0.04).applyQuaternion(mountQ);
-          group.position.set(h.x + localSeat.x, h.y + localSeat.y, h.z + localSeat.z);
-        }
-        group.quaternion.copy(mountQ).multiply(flipYQ);
+        const seatOffset = (activeSkin ? activeSkin.restSeatHeight : 0) * seatScale;
+        placeRiderOnMount(group, snap, horseSockets, seatOffset, localSeat, mountQ, flipYQ, snap.horse.x, snap.horse.y, snap.horse.z);
       } else if (snap.mountKind === 'car' && snap.activeVehicle) {
         const v = snap.activeVehicle;
-        const spec = IRANIAN_CAR_PRESETS[v.presetId];
+        const comp = getVehicleCompartments(IRANIAN_CAR_PRESETS[v.presetId]);
         mountQ.set(v.qx, v.qy, v.qz, v.qw);
-        localSeat.set(spec.width * 0.19, -0.04 - pelvisOffset, spec.style === 'pickup' ? 0.04 : -0.06);
-        placeMountedRider(group, carSockets, mountQ, pelvisOffset, localSeat, v.x, v.y, v.z, seatWorldPos, localSeat, flipYQ);
+        localSeat.set(-comp.driverSeatLocal[0], -0.04 - pelvisOffset, -comp.driverSeatLocal[2]);
+        placeRiderOnMount(group, snap, carSockets, pelvisOffset, localSeat, mountQ, flipYQ, v.x, v.y, v.z);
       } else if (snap.mountKind === 'heli') {
         const h = snap.heli;
+        const ps = HELI_COMPARTMENTS.pilotSeatLocal;
         mountQ.set(h.qx, h.qy, h.qz, h.qw);
-        localSeat.set(0.24, 1.06 - pelvisOffset, -0.72);
-        placeMountedRider(group, heliSockets, mountQ, pelvisOffset, localSeat, h.x, h.y, h.z, seatWorldPos, localSeat, flipYQ);
+        localSeat.set(ps[0], ps[1] - pelvisOffset, ps[2]);
+        placeRiderOnMount(group, snap, heliSockets, pelvisOffset, localSeat, mountQ, flipYQ, h.x, h.y, h.z);
       } else {
-        const landSink = activeSkin && snap.explorerGrounded ? snap.explorerLandImpact * 0.14 : 0;
-        const crouchSink = activeSkin ? snap.explorerCrouch * 0.24 + snap.explorerSlide * 0.46 + landSink : 0;
+        const crouchSink = activeSkin ? snap.explorerSlide * 0.42 : 0;
+        const moveLean = snap.explorerGrounded && !isFirstPersonFoot ? -Math.min(0.14, snap.speed * 0.012) * (1 - snap.explorerCrouch) : 0;
+        const slopeLean = isFirstPersonFoot ? 0 : snap.explorerSlopePitch * 0.38;
+        const isSwim = snap.explorerPosture === 'swim';
+        const fallLean = !snap.explorerGrounded && !snap.flying && !isSwim ? Math.max(0, Math.min(0.28, (-snap.explorerVy - 3) / 35)) : 0;
+        const swimPitch = isSwim && !isFirstPersonFoot ? -Math.min(0.45, snap.speed * 0.12) : 0;
+        const tuckPitch = isFirstPersonFoot || snap.explorerGrounded ? 0 : -Math.sin(snap.explorerDoubleJump * Math.PI) * 0.45 + fallLean + swimPitch;
+        let faceYaw = snap.explorerYaw;
+        if (isFirstPersonFoot) {
+          faceYaw = snap.speed > 0.28 && !reverseMove ? snap.camYaw + clamp(relMoveYaw, -0.5, 0.5) : snap.camYaw;
+        } else if (snap.carrot && !snap.carrot.feederNpcId && snap.carrot.offerWeight > 0.05) {
+          faceYaw = Math.atan2(-(snap.carrot.handX - snap.x), -(snap.carrot.handZ - snap.z));
+        }
         group.position.set(snap.x, snap.y - crouchSink, snap.z);
-        const moveLean = snap.explorerGrounded ? -Math.min(0.14, snap.speed * 0.012) : 0;
-        const fallLean = !snap.explorerGrounded && !snap.flying ? Math.max(0, Math.min(0.28, (-snap.explorerVy - 3) / 35)) : 0;
-        const tuckPitch = !snap.explorerGrounded ? -Math.sin(snap.explorerDoubleJump * Math.PI) * 0.45 + fallLean : 0;
-        group.rotation.set(snap.explorerSlopePitch * 0.38 + moveLean + tuckPitch, snap.explorerYaw, snap.explorerBank, 'YXZ');
+        group.rotation.set(slopeLean + moveLean + tuckPitch, faceYaw, isFirstPersonFoot ? 0 : snap.explorerBank, 'YXZ');
       }
 
-      if (activeSkin) {
-        const next = mounted ? { slot: 'idle', act: activeSkin.clips.idle, scale: 1 } : selectLocoSlot(snap, activeSlot, activeSkin);
-        activeAct = transitionClipAction(activeAct, activeSlot, next.act, next.slot, next.scale);
-        activeSlot = next.slot;
-        activeSkin.mixer.update(dt);
-        if (mounted && (snap.mountKind === 'horse' || snap.mountKind === 'car' || snap.mountKind === 'heli')) {
-          const steer = snap.activeVehicle ? (snap.activeVehicle.wheels[0]?.steering ?? 0) : snap.mountKind === 'horse' ? snap.horse.bankTilt * 1.6 : 0;
-          applyMountedSkinnedPose(activeSkin.bones, group, snap.mountKind, steer, snap.horse.gaitPhase, snap.horse.gait === 'gallop');
+      if (skins.updateClip(snap, mounted, dt, reverseMove) && activeSkin) {
+        if (snap.mountKind === 'horse') {
+          const headRelYaw = Math.max(-0.55, Math.min(0.55, Math.atan2(Math.sin(snap.camYaw - (snap.horse.yaw + Math.PI)), Math.cos(snap.camYaw - (snap.horse.yaw + Math.PI)))));
+          const headRelPitch = Math.max(-0.35, Math.min(0.35, snap.camPitch));
+          applyHorseMountedPose(
+            activeSkin.bones, group, snap.horse.bankTilt * 1.6, snap.horse.gaitPhase,
+            snap.horse.speedMs, snap.horse.grounded, snap.horse.gait === 'gallop',
+            snap.horse.rearTimer, headRelYaw, headRelPitch, horseSockets, showFirstPersonHorse
+          );
+        } else if (snap.mountKind === 'car' || snap.mountKind === 'heli') {
+          const steer = snap.activeVehicle ? (snap.activeVehicle.wheels[0]?.steering ?? 0) : 0;
+          applyMountedSkinnedPose(activeSkin.bones, group, snap.mountKind, steer);
         } else {
+          const offeringCarrot = Boolean(snap.carrot && !snap.carrot.feederNpcId && snap.carrot.offerWeight > 0.02);
           applyFootPostureLayer(
             activeSkin.bones, group, snap.explorerGrounded, snap.flying, snap.explorerVy,
-            snap.explorerCrouch, snap.explorerSlide, snap.explorerLandImpact, snap.explorerDoubleJump,
-            Boolean(activeSkin.clips.crouch), Boolean(activeSkin.clips.fall), idleClock
+            snap.explorerSlide, snap.explorerDoubleJump,
+            Boolean(activeSkin.clips.fall), idleClock, isFirstPersonFoot,
+            snap.explorerPosture === 'swim', snap.explorerStridePhase, snap.speed
           );
+          if (snap.explorerGrounded && !snap.flying && (snap.explorerCrouch > 0.02 || snap.explorerLandImpact > 0.02) && snap.explorerSlide < 0.05) {
+            applyGroundedCrouchPose(activeSkin, group, snap, idleClock, isFirstPersonFoot, offeringCarrot);
+          }
+          if (offeringCarrot && snap.carrot) {
+            const w = snap.carrot.offerWeight;
+            group.updateMatrixWorld(true);
+            if (isFirstPersonFoot) {
+              aimBone(activeSkin.bones.upperArmR, activeSkin.bones.lowerArmR, -0.1, -0.08, -0.98, group, w);
+              aimBone(activeSkin.bones.lowerArmR, activeSkin.bones.handR, -0.22, 0.36, -0.9, group, w, false);
+            } else {
+              aimBone(activeSkin.bones.upperArmR, activeSkin.bones.lowerArmR, 0.06, -0.02, -0.98, group, w);
+              aimBone(activeSkin.bones.lowerArmR, activeSkin.bones.handR, -0.12, 0.46, -0.88, group, w, false);
+            }
+          } else if (snap.explorerAfkTime > 4.0 && snap.thirdPerson && snap.explorerCrouch <= 0.02 && snap.explorerSlide <= 0.02) {
+            afkFx.applyGlbPose(activeSkin.bones, group, snap.explorerAfkTime);
+          }
+          if (snap.explorerGrounded && snap.explorerPosture !== 'swim' && snap.speed <= 0.22 && snap.explorerCrouch <= 0.02 && snap.explorerSlide <= 0.02 && snap.explorerLandImpact <= 0.02) {
+            stabilizeStandingIdle(activeSkin.bones, group, activeSkin.pelvisRestPos, activeSkin.footRestL, activeSkin.footRestR, solveTwoBoneIk);
+          }
         }
         return;
       }
@@ -217,9 +192,9 @@ export function createExplorerVisual(
       applyHumanProceduralGait(rig, snap, idleClock, headRelYaw, headRelPitch, dt);
     },
     dispose(): void {
-      disposed = true;
-      for (const s of skinCache.values()) disposeSkinRig(s);
-      skinCache.clear();
+      afkFx.group.parent?.remove(afkFx.group);
+      afkFx.dispose();
+      skins.dispose();
       res.dispose();
     }
   };

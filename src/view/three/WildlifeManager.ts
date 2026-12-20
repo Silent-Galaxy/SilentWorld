@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isMobileDevice } from '../../core/GameSettingsDefaults.ts';
 import { createAnimal } from 'procedural-animals';
 import type { TreeProp } from '../../model/world/ChunkDataBuilder.ts';
 import type { SavedAnimalSpawn } from '../../model/world/CustomSpawnStore.ts';
@@ -7,6 +8,7 @@ import { sampleTerrain } from '../../model/world/TerrainSampler.ts';
 import type { WorldSnapshot } from '../../model/world/WorldModel.ts';
 import { resolvePredatorStrike, tickAnimalBehavior } from './WildlifeBehaviors.ts';
 import { LAKE_CENTER, PerchRegistry, sampleWater } from './WildlifePerches.ts';
+import { SnakeSurfaceRegistry } from './SnakeSurfaceHelper.ts';
 import { ANIMAL_ROSTER } from './WildlifeRoster.ts';
 import { createManagedEntry, playSafe, tickCustomRoamAnimal, type ManagedAnimal } from './WildlifeTypes.ts';
 
@@ -18,7 +20,12 @@ export class WildlifeManager {
   private readonly pendingQueue: ManagedAnimal[] = [];
   private readonly customEntries = new Map<string, ManagedAnimal>();
   private readonly customLoading = new Set<string>();
+  private readonly keepCustomIds = new Set<string>();
+  private readonly snakeSurface = new SnakeSurfaceRegistry();
   private readonly cullSphere = new THREE.Sphere(new THREE.Vector3(), 2.4);
+  private readonly isMobile = isMobileDevice();
+  private warmupMode = false;
+  private releaseAccum = 0;
   private activeLoads = 0;
   private disposed = false;
 
@@ -38,6 +45,28 @@ export class WildlifeManager {
 
   public removeChunkTrees(chunkKey: string): void {
     this.perches.removeChunkTrees(chunkKey);
+  }
+
+  public setWarmupMode(active: boolean): void {
+    this.warmupMode = active;
+  }
+
+  public prewarmNearby(px: number, pz: number, count = 5, timeoutMs = 4500): Promise<void> {
+    if (this.pendingQueue.length === 0) return Promise.resolve();
+    this.pendingQueue.sort((a, b) => ((a.homeX - px) ** 2 + (a.homeZ - pz) ** 2) - ((b.homeX - px) ** 2 + (b.homeZ - pz) ** 2));
+    const batch: ManagedAnimal[] = [];
+    for (let i = 0; i < this.pendingQueue.length && batch.length < count; i++) {
+      const e = this.pendingQueue[i];
+      if (Math.hypot(e.homeX - px, e.homeZ - pz) <= 165) {
+        batch.push(this.pendingQueue.splice(i, 1)[0]);
+        i--;
+      }
+    }
+    if (batch.length === 0) return Promise.resolve();
+    return Promise.race([
+      Promise.all(batch.map((e) => this.spawnEntry(e))).then(() => undefined),
+      new Promise<void>((r) => setTimeout(r, timeoutMs))
+    ]);
   }
 
   private scheduleRespawn = (dead: ManagedAnimal): void => {
@@ -68,7 +97,7 @@ export class WildlifeManager {
     let bestDist = Infinity;
     for (let i = 0; i < this.pendingQueue.length; i++) {
       const e = this.pendingQueue[i];
-      const spawnRange = e.role === 'bird' ? 280 : 215;
+      const spawnRange = e.role === 'bird' ? 155 : 130;
       const d = Math.hypot(e.homeX - snap.x, e.homeZ - snap.z);
       if (d <= spawnRange && d < bestDist) {
         bestDist = d;
@@ -76,11 +105,17 @@ export class WildlifeManager {
       }
     }
     if (bestIdx < 0) return;
-    const [entry] = this.pendingQueue.splice(bestIdx, 1);
+    void this.spawnEntry(this.pendingQueue.splice(bestIdx, 1)[0]);
+  }
+
+  private spawnEntry(entry: ManagedAnimal): Promise<void> {
     this.activeLoads++;
 
     const isFlyer = entry.role === 'bird' && entry.kind !== 'chicken';
-    const groundFn = (x: number, z: number): number => sampleTerrain(x, z).height;
+    const baseGroundFn = (x: number, z: number): number => sampleTerrain(x, z).height;
+    const groundFn = entry.role === 'reptile'
+      ? this.snakeSurface.createGroundFn(entry.id, baseGroundFn)
+      : baseGroundFn;
 
     let startPos: THREE.Vector3;
     if (isFlyer) {
@@ -106,7 +141,7 @@ export class WildlifeManager {
     }
 
     const perchVecs = isFlyer ? this.perches.getAllVectors() : undefined;
-    void createAnimal(entry.kind, {
+    return createAnimal(entry.kind, {
       seed: entry.seed,
       quality: 'low',
       variant: entry.variant,
@@ -115,7 +150,8 @@ export class WildlifeManager {
       heading: (entry.seed % 6) * 0.9,
       ground: groundFn,
       water: sampleWater,
-      perches: perchVecs
+      perches: perchVecs,
+      ...(entry.sizeOverride || entry.shapeOverride ? { overrides: { ...(entry.sizeOverride ? { size: entry.sizeOverride } : {}), ...(entry.shapeOverride ? { shape: entry.shapeOverride } : {}) } } : {})
     })
       .then((animal) => {
         this.activeLoads = Math.max(0, this.activeLoads - 1);
@@ -124,6 +160,7 @@ export class WildlifeManager {
           return;
         }
         entry.animal = animal;
+        if (entry.role === 'reptile') this.snakeSurface.register(entry.id, animal);
         animal.on('arrive', () => { entry.arrived = true; });
         animal.on('land', () => { entry.landed = true; });
         animal.on('attackHit', () => {
@@ -138,10 +175,12 @@ export class WildlifeManager {
         });
         if (isFlyer && entry.perchNode) playSafe(animal, 'perch');
         const small = entry.role === 'swimmer' || entry.role === 'amphibian' || entry.role === 'reptile' || entry.kind === 'rabbit' || entry.kind === 'chicken' || entry.kind === 'cat';
+        entry.meshes.length = 0;
         animal.object.traverse((o) => {
           if (o instanceof THREE.Mesh) {
             o.frustumCulled = false;
             o.castShadow = !small;
+            entry.meshes.push(o);
           }
         });
         animal.update(0.016);
@@ -154,31 +193,71 @@ export class WildlifeManager {
       });
   }
 
-  public update(snap: WorldSnapshot, dt: number, frustum?: THREE.Frustum): void {
-    this.pumpSpawnQueue(snap);
+  private releaseFarEntries(px: number, pz: number): void {
+    for (let i = 0; i < this.entries.length; i++) {
+      const c = this.entries[i];
+      if (!c.animal) continue;
+      const p = c.animal.position;
+      if ((p.x - px) ** 2 + (p.z - pz) ** 2 <= 165 * 165) continue;
+      if (c.role === 'reptile') this.snakeSurface.unregister(c.id);
+      this.group.remove(c.animal.object);
+      c.animal.dispose();
+      c.animal = null;
+      c.meshes.length = 0;
+      c.perchNode = null;
+      c.pendingPerch = null;
+      if (!this.pendingQueue.includes(c)) this.pendingQueue.push(c);
+    }
+  }
 
+  public update(snap: WorldSnapshot, dt: number, frustum?: THREE.Frustum, budget = 1.0): void {
+    this.snakeSurface.syncBounds();
+    this.pumpSpawnQueue(snap);
+    if (!this.warmupMode) {
+      this.releaseAccum += dt;
+      if (this.releaseAccum >= 2.5) {
+        this.releaseAccum = 0;
+        this.releaseFarEntries(snap.x, snap.z);
+      }
+    }
+
+    const rangeMul = this.warmupMode ? 1 : (0.52 + 0.48 * budget);
     for (const c of this.entries) {
       if (!c.animal) continue;
       const isSmall = c.role === 'swimmer' || c.role === 'amphibian' || c.role === 'reptile' || c.kind === 'rabbit' || c.kind === 'chicken' || c.kind === 'cat';
-      const maxRange = c.role === 'bird' ? 120 : isSmall ? 50 : 78;
+      const baseMax = c.role === 'bird' ? (this.isMobile ? 95 : 120) : isSmall ? (this.isMobile ? 36 : 50) : (this.isMobile ? 56 : 78);
+      const maxRange = baseMax * rangeMul;
       const p = c.animal.position;
-      const distPlayer = Math.hypot(p.x - snap.x, p.z - snap.z);
-      if (distPlayer > maxRange) {
+      const dSq = (p.x - snap.x) ** 2 + (p.z - snap.z) ** 2;
+      if (!this.warmupMode && dSq > maxRange * maxRange) {
         c.animal.object.visible = false;
         continue;
       }
 
-      const inView = !frustum || distPlayer <= 16 || frustum.intersectsSphere(this.cullSphere.set(this.cullSphere.center.set(p.x, p.y + 0.9, p.z), c.role === 'bird' ? 2.4 : 2.0));
+      const inView = this.warmupMode || !frustum || dSq <= 16 || frustum.intersectsSphere(this.cullSphere.set(this.cullSphere.center.set(p.x, p.y + 0.9, p.z), c.role === 'bird' ? 2.4 : 2.0));
       c.animal.object.visible = inView;
 
-      const allowShadow = inView && !isSmall && distPlayer <= 15;
+      if (inView) {
+        const wantCov = this.warmupMode || dSq <= (this.isMobile ? 81 : 196) * budget;
+        if (c.coveringsOn !== wantCov) {
+          c.coveringsOn = wantCov;
+          c.animal.setCoverings(wantCov);
+        }
+        const wantLod: 0 | 1 | 2 = this.warmupMode || dSq <= 144 ? 0 : dSq <= 625 ? 1 : 2;
+        if (c.lod !== wantLod) {
+          c.lod = wantLod;
+          c.animal.setLod(wantLod);
+        }
+      }
+
+      const allowShadow = !this.isMobile && budget >= 0.55 && inView && !isSmall && dSq <= 225;
       if (c.shadowOn !== allowShadow) {
         c.shadowOn = allowShadow;
-        c.animal.object.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = allowShadow; });
+        for (const m of c.meshes) m.castShadow = allowShadow;
       }
 
       c.accumDt += dt;
-      const interval = !inView ? (c.role === 'bird' ? 0.1 : 0.25) : distPlayer <= 20 ? 0 : distPlayer <= 44 ? 0.042 : 0.083;
+      const interval = !inView ? (c.role === 'bird' ? 0.16 : 0.3) : dSq <= 324 ? 0 : dSq <= 1600 ? 0.048 : 0.095;
       if (c.accumDt < interval) continue;
       const stepDt = Math.min(0.1, c.accumDt);
       c.accumDt = 0;
@@ -189,9 +268,10 @@ export class WildlifeManager {
   }
 
   private syncCustomAnimals(customs: readonly SavedAnimalSpawn[], snap: WorldSnapshot, dt: number, frustum?: THREE.Frustum): void {
-    const keepIds = new Set(customs.map((c) => c.id));
+    this.keepCustomIds.clear();
+    for (let i = 0; i < customs.length; i++) this.keepCustomIds.add(customs[i].id);
     for (const [id, entry] of this.customEntries) {
-      if (!keepIds.has(id)) {
+      if (!this.keepCustomIds.has(id)) {
         if (entry.animal) {
           this.group.remove(entry.animal.object);
           entry.animal.dispose();
@@ -204,7 +284,7 @@ export class WildlifeManager {
       let entry = this.customEntries.get(sp.id);
       if (!entry && !this.customLoading.has(sp.id)) {
         this.customLoading.add(sp.id);
-        const role = sp.kind === 'eagle' || sp.kind === 'crow' || sp.kind === 'chicken' ? 'bird' : 'domestic';
+        const role = sp.kind === 'eagle' || sp.kind === 'crow' || sp.kind === 'chicken' ? 'bird' : sp.kind === 'frog' ? 'amphibian' : 'domestic';
         entry = createManagedEntry({ id: sp.id, zone: 'stable', role, kind: sp.kind, variant: 'default', seed: sp.id.length * 31, x: sp.x, z: sp.z, radius: 5.5 });
         this.customEntries.set(sp.id, entry);
         const groundFn = (x: number, z: number): number => sampleWorldGroundHeight(x, z);
@@ -239,6 +319,7 @@ export class WildlifeManager {
 
   public dispose(): void {
     this.disposed = true;
+    this.snakeSurface.clear();
     this.pendingQueue.length = 0;
     for (const c of this.entries) { c.animal?.dispose(); c.animal = null; }
     for (const c of this.customEntries.values()) { c.animal?.dispose(); c.animal = null; }

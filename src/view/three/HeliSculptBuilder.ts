@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { HELI_COMPARTMENTS } from '../../model/entities/helicopter/HeliCompartments.ts';
 
 export function buildArmyHeliFrame(
   trackMat: <T extends THREE.Material>(m: T) => T,
@@ -39,7 +40,7 @@ export function buildArmyHeliFrame(
   canopy.rotation.x = -0.18;
   const pilotSeat = new THREE.Object3D();
   pilotSeat.name = 'socket_pilot_seat';
-  pilotSeat.position.set(0.24, 1.06, -0.72);
+  pilotSeat.position.set(...HELI_COMPARTMENTS.pilotSeatLocal);
   group.add(canopy, pilotSeat);
 
   // Twin turbine engine nacelles
@@ -93,7 +94,7 @@ export function buildArmyHeliFrame(
 
   // 4-blade main rotor + tail rotor
   const mainRotor = new THREE.Group();
-  mainRotor.position.set(0, 2.58, -0.15);
+  mainRotor.position.set(...HELI_COMPARTMENTS.mainRotorCenter);
   mainRotor.add(new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.2, 0.24, 0.34, 14)), darkMetal));
   for (let b = 0; b < 4; b++) {
     const blade = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.6, 0.035, 0.22)), darkMetal);
@@ -106,7 +107,7 @@ export function buildArmyHeliFrame(
   group.add(mainRotor);
 
   const tailRotor = new THREE.Group();
-  tailRotor.position.set(0.18, 2.15, 5.95);
+  tailRotor.position.set(...HELI_COMPARTMENTS.tailRotorCenter);
   tailRotor.add(
     new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.04, 1.5, 0.12)), darkMetal),
     new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.04, 0.12, 1.5)), darkMetal)
@@ -114,7 +115,7 @@ export function buildArmyHeliFrame(
   group.add(tailRotor);
 
   const beacon = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.12, 10, 8)), lightMat);
-  beacon.position.set(0, 2.68, 5.85);
+  beacon.position.set(...HELI_COMPARTMENTS.beaconLocal);
   group.add(beacon);
 
   return { group, mainRotor, tailRotor, lightMat, pilotSeat };

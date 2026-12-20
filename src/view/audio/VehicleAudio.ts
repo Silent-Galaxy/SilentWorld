@@ -6,6 +6,8 @@ export class VehicleAudio {
   private filter: BiquadFilterNode | null = null;
   private gain: GainNode | null = null;
   private lastHoofStep = -1;
+  private lastChompStep = -1;
+  private wasPostEat = false;
   private volumeMul = 0.85;
   private enabled = true;
 
@@ -72,7 +74,35 @@ export class VehicleAudio {
       }
     } else {
       this.gain.gain.setTargetAtTime(0, now, 0.08);
+      for (const h of snap.horses) {
+        const d = Math.hypot(h.x - snap.x, h.z - snap.z);
+        if (d > 7) continue;
+        if (h.eating) {
+          const chompIdx = Math.floor(now * 4.5);
+          if (chompIdx !== this.lastChompStep) {
+            this.lastChompStep = chompIdx;
+            this.playHoofBeat(now, false);
+          }
+        }
+        if (h.postEatSnort && !this.wasPostEat) this.playHappySnort(now);
+        this.wasPostEat = h.postEatSnort;
+      }
     }
+  }
+
+  private playHappySnort(now: number): void {
+    if (!this.ctx) return;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(145, now);
+    osc.frequency.exponentialRampToValueAtTime(75, now + 0.28);
+    g.gain.setValueAtTime(0.05 * this.volumeMul, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
+    osc.connect(g);
+    g.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.32);
   }
 
   private playHoofBeat(now: number, heavy: boolean): void {

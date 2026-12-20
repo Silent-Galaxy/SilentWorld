@@ -60,6 +60,10 @@ export interface LocaleDict {
   readonly viewDistance: string;
   readonly chunkRadius: string;
   readonly bloomEnabled: string;
+  readonly fsrSharpen: string;
+  readonly sharpenStrength: string;
+  readonly adaptiveRes: string;
+  readonly fpsGuard: string;
   readonly brightness: string;
   readonly nightBrightness: string;
   readonly fovLabel: string;

@@ -37,6 +37,8 @@ export interface SpawnBlueprint {
   readonly x: number;
   readonly z: number;
   readonly radius: number;
+  readonly sizeOverride?: number;
+  readonly shapeOverride?: { readonly length?: number; readonly girth?: number; readonly head?: number; readonly tail?: number };
   readonly tallPerch?: boolean;
   readonly initHunger?: number;
   readonly initThirst?: number;
@@ -54,6 +56,8 @@ export interface ManagedAnimal {
   readonly homeX: number;
   readonly homeZ: number;
   readonly roamRadius: number;
+  readonly sizeOverride?: number;
+  readonly shapeOverride?: { readonly length?: number; readonly girth?: number; readonly head?: number; readonly tail?: number };
   readonly tallPerch: boolean;
   animal: ProceduralAnimal | null;
   hp: number;
@@ -82,6 +86,9 @@ export interface ManagedAnimal {
   pendingPerch: PerchNode | null;
   accumDt: number;
   shadowOn: boolean;
+  coveringsOn: boolean;
+  lod: 0 | 1 | 2;
+  meshes: THREE.Mesh[];
 }
 
 export const STABLE_TROUGH_POS = new THREE.Vector3(47.86, 0.05, 21.05);
@@ -101,7 +108,7 @@ export function tickCustomRoamAnimal(c: ManagedAnimal, dt: number): void {
     if (Math.sin(c.phase * 1.7) > 0.45) {
       c.actionLockTimer = 3.2;
       a.stop();
-      playSafe(a, c.role === 'bird' && c.kind !== 'chicken' ? 'perch' : 'eat');
+      playSafe(a, c.role === 'bird' && c.kind !== 'chicken' ? 'perch' : c.role === 'amphibian' ? 'croak' : 'eat');
     } else {
       const rx = c.homeX + Math.cos(c.phase) * c.roamRadius;
       const rz = c.homeZ + Math.sin(c.phase * 1.3) * c.roamRadius;
@@ -123,7 +130,7 @@ export function createManagedEntry(bp: SpawnBlueprint): ManagedAnimal {
   return {
     id: bp.id, zone: bp.zone, role: bp.role, kind: bp.kind, variant: bp.variant,
     age: bp.age === 'juvenile' ? 'juvenile' : 'adult', seed: bp.seed, generation: 1,
-    homeX: bp.x, homeZ: bp.z, roamRadius: bp.radius, tallPerch: Boolean(bp.tallPerch),
+    homeX: bp.x, homeZ: bp.z, roamRadius: bp.radius, sizeOverride: bp.sizeOverride, shapeOverride: bp.shapeOverride, tallPerch: Boolean(bp.tallPerch),
     animal: null, hp: maxHp, maxHp,
     hunger: bp.initHunger ?? (20 + (bp.seed % 25)),
     thirst: bp.initThirst ?? (18 + (bp.seed % 32)),
@@ -135,6 +142,7 @@ export function createManagedEntry(bp: SpawnBlueprint): ManagedAnimal {
     deathTimer: 0, carcassFood: 0, attackDamagePending: false,
     arrived: false, landed: false, glidingPhase: false, flightTimer: 0, groundForage: false,
     accumDt: 0, shadowOn: false,
+    coveringsOn: true, lod: 0, meshes: [],
   target: new THREE.Vector3(bp.x, 0, bp.z), targetEntity: null, perchNode: null, pendingPerch: null
   };
 }

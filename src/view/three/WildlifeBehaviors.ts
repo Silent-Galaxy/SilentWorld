@@ -17,7 +17,7 @@ export function tickAnimalBehavior(
   onRespawn: (dead: ManagedAnimal) => void
 ): void {
   if (c.role === 'bird') tickBird(c, perches, wildList, snap, dt);
-  else if (c.role === 'swimmer' || c.role === 'amphibian' || c.role === 'reptile') tickSwimmerOrReptile(c, dt);
+  else if (c.role === 'swimmer' || c.role === 'amphibian' || c.role === 'reptile') tickSwimmerOrReptile(c, snap, dt);
   else if (c.zone === 'wild') tickWildEcosystem(c, wildList, snap, dt, onRespawn);
   else tickDomestic(c, snap, dt);
 }

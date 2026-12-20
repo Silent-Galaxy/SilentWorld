@@ -47,6 +47,8 @@ export function getTouchControlSpec(
 
   if (id === 'camera') return { visible: true, icon: '🎥', label: t.touchLabels.camera, kind: 'action', variant: 'default' };
   if (id === 'lights') {
+    if (mode === 'horse') return { visible: true, icon: '🐎', label: t.modeRide === 'سوار بر اسب' ? 'تک‌چرخ' : 'Rear', kind: 'action', variant: 'default' };
+    if (mode === 'foot' && snap.nearFeedHorse) return { visible: true, icon: '🥕', label: t.modeRide === 'سوار بر اسب' ? 'غذا دادن' : 'Feed', kind: 'action', variant: 'primary' };
     const show = mode === 'car' || mode === 'heli';
     return { visible: show, icon: '💡', label: t.touchLabels.lights, kind: 'action', variant: 'default' };
   }

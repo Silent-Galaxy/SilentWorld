@@ -103,6 +103,7 @@ export class GameController {
     this.accumulator = Math.min(this.accumulator + frameDt, FIXED_DT * 2);
 
     const currentInput = this.input.sample();
+    this.world.setCrowdBudget(this.sceneMgr.getEffectiveBudget());
     while (this.accumulator >= FIXED_DT) {
       this.world.tick(currentInput, FIXED_DT);
       this.accumulator -= FIXED_DT;

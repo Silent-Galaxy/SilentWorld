@@ -68,10 +68,10 @@ export class WorldCameraRig {
 
   public updateHorseChase(horseYaw: number, speedMs: number, dt: number): void {
     const targetCamYaw = horseYaw + Math.PI;
-    if (this.idleMouseTimer > 0.85 && Math.abs(speedMs) > 0.8) {
-      this.orbitOffsetYaw *= Math.pow(0.1, dt);
+    if (this.idleMouseTimer > 0.55 || Math.abs(speedMs) > 1.2) {
+      this.orbitOffsetYaw *= Math.pow(this.idleMouseTimer > 0.55 ? 0.06 : 0.25, dt);
     }
-    this.yaw = normAngle(lerpAngle(this.yaw, targetCamYaw + this.orbitOffsetYaw, Math.min(1, dt * 6.5)));
+    this.yaw = normAngle(lerpAngle(this.yaw, targetCamYaw + this.orbitOffsetYaw, Math.min(1, dt * 12.0)));
   }
 
   public computePose(
@@ -88,11 +88,12 @@ export class WorldCameraRig {
     grounded = true,
     mountYaw = 0,
     crouchBlend = 0,
-    slideBlend = 0
+    slideBlend = 0,
+    horseRearTimer = 0
   ): CameraPose {
     if (mountKind === 'car' && !thirdPersonFoot) {
-      const seatX = x + Math.cos(mountYaw) * 0.34 - Math.sin(mountYaw) * 0.05;
-      const seatZ = z - Math.sin(mountYaw) * 0.34 - Math.cos(mountYaw) * 0.05;
+      const seatX = x + Math.cos(mountYaw) * 0.34 + Math.sin(mountYaw) * 0.07;
+      const seatZ = z - Math.sin(mountYaw) * 0.34 + Math.cos(mountYaw) * 0.07;
       return { camX: seatX, camY: y + 0.56, camZ: seatZ, camYaw: this.yaw, camPitch: this.pitch };
     }
     if (mountKind === 'horse') {
@@ -106,18 +107,32 @@ export class WorldCameraRig {
         this.horseCamY += (targetAnchorY - this.horseCamY) * Math.min(1, 1 - Math.exp(-12 * Math.max(dt, 0.001)));
       }
       if (!thirdPersonFoot) {
-        return { camX: x, camY: this.horseCamY + 2.04, camZ: z, camYaw: this.yaw, camPitch: this.pitch };
+        this.orbitOffsetYaw = clamp(this.orbitOffsetYaw, -1.5, 1.5);
+        this.pitch = clamp(this.pitch, -0.78, 0.95);
+        const absSpd = Math.abs(speedMs);
+        const spdRatio = clamp(absSpd / 16, 0, 1);
+        const rearMix = horseRearTimer > 0 ? Math.sin(Math.PI * Math.max(0, 1 - horseRearTimer / 1.85)) : 0;
+        const fwdOff = 0.35 + spdRatio * 0.14 + rearMix * 0.08;
+        const bobY = grounded && absSpd > 0.6 ? Math.sin(stridePhase * 2) * 0.02 * spdRatio : 0;
+        return {
+          camX: x + Math.sin(mountYaw) * fwdOff,
+          camY: this.horseCamY + 2.38 - spdRatio * 0.1 + rearMix * 0.46 + bobY,
+          camZ: z + Math.cos(mountYaw) * fwdOff,
+          camYaw: this.yaw,
+          camPitch: this.pitch
+        };
       }
     }
     if (mountKind === 'foot') {
       const moving = grounded && speedMs > 0.45 ? Math.min(1, speedMs / 8) : 0;
       if (!thirdPersonFoot) {
-        const bobY = Math.abs(Math.sin(stridePhase)) * 0.042 * moving - landImpact * 0.2;
-        const bobSide = Math.cos(stridePhase) * 0.022 * moving;
+        const fwdOff = 0.22;
+        const bobY = Math.abs(Math.sin(stridePhase)) * 0.032 * moving - landImpact * 0.18;
+        const bobSide = Math.cos(stridePhase) * 0.016 * moving;
         return {
-          camX: x + Math.cos(this.yaw) * bobSide,
+          camX: x - Math.sin(this.yaw) * fwdOff + Math.cos(this.yaw) * bobSide,
           camY: eyeY + bobY,
-          camZ: z - Math.sin(this.yaw) * bobSide,
+          camZ: z - Math.cos(this.yaw) * fwdOff - Math.sin(this.yaw) * bobSide,
           camYaw: this.yaw,
           camPitch: this.pitch
         };
@@ -160,7 +175,8 @@ export class WorldCameraRig {
       this.smoothZ = targetZ;
       this.chaseInitialized = true;
     } else {
-      const alpha = Math.min(1, 1 - Math.exp(-18 * Math.max(dt, 0.001)));
+      const followRate = mountKind === 'horse' ? 28 : 18;
+      const alpha = Math.min(1, 1 - Math.exp(-followRate * Math.max(dt, 0.001)));
       this.smoothX += (targetX - this.smoothX) * alpha;
       this.smoothY += (targetY - this.smoothY) * alpha;
       this.smoothZ += (targetZ - this.smoothZ) * alpha;

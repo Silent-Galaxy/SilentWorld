@@ -41,9 +41,11 @@ export class ModelAssetLoader {
     if (!url) return null;
 
     try {
-      const head = await fetch(url, { method: 'HEAD' }).catch(() => null);
-      const headCt = head?.headers.get('content-type') ?? '';
-      if (head && (!head.ok || headCt.includes('text/html'))) return null;
+      if (!this.rawCache.has(url)) {
+        const head = await fetch(url, { method: 'HEAD' }).catch(() => null);
+        const headCt = head?.headers.get('content-type') ?? '';
+        if (head && (!head.ok || headCt.includes('text/html'))) return null;
+      }
 
       const cached = await this.loadRawCached(url);
       if (!cached) return null;

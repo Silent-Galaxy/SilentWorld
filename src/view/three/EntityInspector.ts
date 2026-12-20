@@ -52,6 +52,14 @@ function summarizeTopParts(root: THREE.Object3D, maxParts = 6): PartSummary[] {
   return out;
 }
 
+function findProceduralAnimal(root: THREE.Object3D): { position: THREE.Vector3; attachments?: Record<string, THREE.Object3D>; stats?: unknown } | null {
+  let found: { position: THREE.Vector3; attachments?: Record<string, THREE.Object3D>; stats?: unknown } | null = null;
+  root.traverse((o) => {
+    if (!found && o.userData?.animal) found = o.userData.animal as { position: THREE.Vector3; attachments?: Record<string, THREE.Object3D>; stats?: unknown };
+  });
+  return found;
+}
+
 export function buildEntityInspectionJson(
   snap: WorldSnapshot,
   candidates: readonly InspectCandidate[],
@@ -62,7 +70,7 @@ export function buildEntityInspectionJson(
   if (snap.mountKind === 'car' && snap.activeVehicle) {
     target = candidates.find((c) => c.name === snap.activeVehicle!.id) ?? null;
   } else if (snap.mountKind === 'horse') {
-    target = candidates.find((c) => c.kind === 'horse') ?? null;
+    target = candidates.find((c) => c.name === (snap.activeHorse?.id ?? snap.horse.id)) ?? candidates.find((c) => c.kind === 'horse') ?? null;
   } else if (snap.mountKind === 'heli') {
     target = candidates.find((c) => c.kind === 'helicopter') ?? null;
   } else if (camera) {
@@ -79,6 +87,34 @@ export function buildEntityInspectionJson(
   if (!target) return JSON.stringify({ object: 'none' });
 
   target.root.updateMatrixWorld(true);
+  const procAnimal = findProceduralAnimal(target.root);
+  if (procAnimal) {
+    const baseMesh = target.root.getObjectByName('base');
+    const sz = new THREE.Vector3(0.7, 1.9, 2.45);
+    if (baseMesh instanceof THREE.Mesh && baseMesh.geometry) {
+      baseMesh.geometry.computeBoundingBox();
+      baseMesh.geometry.boundingBox?.getSize(sz);
+    }
+    const sockets: Record<string, readonly [number, number, number]> = {};
+    const wp = new THREE.Vector3();
+    for (const [k, obj] of Object.entries(procAnimal.attachments ?? {})) {
+      if (!(obj instanceof THREE.Object3D)) continue;
+      obj.getWorldPosition(wp);
+      sockets[k] = [r2(wp.x - procAnimal.position.x), r2(wp.y - procAnimal.position.y), r2(wp.z - procAnimal.position.z)];
+    }
+    return JSON.stringify(
+      {
+        object: target.name,
+        kind: target.kind,
+        sizeM: [r2(sz.x), r2(sz.y), r2(sz.z)],
+        sockets,
+        ...(procAnimal.stats ? { stats: procAnimal.stats } : {})
+      },
+      null,
+      2
+    );
+  }
+
   const bounds = new THREE.Box3().setFromObject(target.root);
   const sz = bounds.getSize(new THREE.Vector3());
   const parts = summarizeTopParts(target.root, 6);

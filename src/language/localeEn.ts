@@ -33,7 +33,7 @@ export const EN_LOCALE: LocaleDict = {
   staminaLabel: 'Stamina',
   modeRide: 'Riding',
   gaits: { idle: 'Idle', walk: 'Walk', trot: 'Trot', gallop: 'Gallop', reverse: 'Back' },
-  postures: { stand: 'Stand', crouch: 'Crouch', slide: 'Slide', slopeSlide: 'Slope Slide', air: 'Air / Fall', fly: 'Fly' },
+  postures: { stand: 'Stand', crouch: 'Crouch', slide: 'Slide', slopeSlide: 'Slope Slide', air: 'Air / Fall', fly: 'Fly', swim: 'Swim' },
   throttleLabel: 'Throttle',
   brakeLabel: 'Brake',
   steerLabel: 'Steering',
@@ -57,6 +57,10 @@ export const EN_LOCALE: LocaleDict = {
   viewDistance: 'View Distance (m)',
   chunkRadius: 'Chunk Stream Radius',
   bloomEnabled: 'Bloom Glow',
+  fsrSharpen: 'FSR-CAS Upscale Sharpen',
+  sharpenStrength: 'CAS Sharpness',
+  adaptiveRes: 'Auto Dynamic Resolution (FPS)',
+  fpsGuard: 'FPS Guard (Smart Distance/Cone LOD)',
   brightness: 'Screen Brightness',
   nightBrightness: 'Night Boost',
   fovLabel: 'Field of View (FOV)',
@@ -87,7 +91,7 @@ export const EN_LOCALE: LocaleDict = {
     interact: 'Action', camera: 'Camera', fly: 'Fly', lights: 'Lights'
   },
   controlsHints: {
-    foot: 'WASD Move | Shift Sprint | C/Ctrl Crouch | B Spawn | E Action | F Fly | V Cam | Esc Settings',
+    foot: 'WASD Move | Shift Sprint | C/Ctrl Crouch | H Feed Horse | B Spawn | E Action | F Fly | V Cam | Esc Settings',
     fly: 'WASD Fly | Space Ascend | Q Descend | Shift Boost | F Exit Fly | V Cam | T Time',
     car: 'W/S Gas & Brake | A/D Steer | Space Handbrake | H Lights | G Handling | V Cam | R Recover | E Exit',
     horse: 'W/S Ride | A/D Steer | Shift Gallop | Space Jump | V Cam | R Recover | E Dismount',

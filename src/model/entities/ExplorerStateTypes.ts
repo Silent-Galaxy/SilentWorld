@@ -1,4 +1,6 @@
-export type ExplorerPosture = 'stand' | 'crouch' | 'slide' | 'slopeSlide' | 'air' | 'fly';
+import type { WaterKind } from '../world/WaterZones.ts';
+
+export type ExplorerPosture = 'stand' | 'crouch' | 'slide' | 'slopeSlide' | 'air' | 'fly' | 'swim';
 
 export interface ExplorerInput {
   moveForward: number;
@@ -31,4 +33,8 @@ export interface ExplorerState {
   slideBlend: number;
   airJumpsUsed: number;
   doubleJumpPulse: number;
+  afkTime: number;
+  waterDepth: number;
+  waterKind: WaterKind;
+  waterSurfaceY: number;
 }

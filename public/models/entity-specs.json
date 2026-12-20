@@ -15,14 +15,15 @@
       "clips": ["Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Jump_Loop", "Crouch_Idle_Loop"]
     },
     "horse_kurd": {
-      "builder": "src/view/three/HorseSculptBuilder.ts",
-      "dimensionsM": { "barrelRadius": 0.32, "barrelHalfWidth": 0.34, "torsoCenterY": 1.18 },
+      "runtime": "procedural-animals ('horse', bareback, shared by all horses in INITIAL_HORSES)",
+      "fallbackBuilder": "src/view/three/HorseSculptBuilder.ts",
+      "dimensionsM": { "barrelHalfWidth": 0.31, "withersHeight": 1.63, "barebackBackY": 1.625 },
       "sockets": {
-        "seat": { "parent": "torso", "localPos": [0, 0.41, 0.04], "worldAtRestY": 1.59 },
-        "leftStirrup": { "parent": "torso", "localPos": [0.35, -0.1, 0.08] },
-        "rightStirrup": { "parent": "torso", "localPos": [-0.35, -0.1, 0.08] },
-        "leftBit": { "parent": "head", "localPos": [0.115, -0.17, 0.31] },
-        "rightBit": { "parent": "head", "localPos": [-0.115, -0.17, 0.31] }
+        "seat": { "parent": "attachments.back", "localPos": [0, -0.008, -0.02] },
+        "leftGrip": { "parent": "attachments.back", "localPos": [0.11, 0.18, 0.34] },
+        "rightGrip": { "parent": "attachments.back", "localPos": [-0.11, 0.18, 0.34] },
+        "leftFootPeg": { "parent": "attachments.stirrupL", "localPos": [0.045, -0.02, -0.02] },
+        "rightFootPeg": { "parent": "attachments.stirrupR", "localPos": [-0.045, -0.02, -0.02] }
       }
     },
     "vehicles": {

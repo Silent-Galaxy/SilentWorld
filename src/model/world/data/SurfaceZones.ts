@@ -89,11 +89,23 @@ export const SURFACE_ZONES: readonly SurfaceZone[] = [
     labelFa: 'اصطبل و مزرعه حیوانات',
     labelEn: 'Central Ranch & Stables',
     shape: 'rect',
-    x: 46.36,
-    z: 25.65,
-    width: 24,
-    depth: 20,
+    x: 51.9,
+    z: 25.75,
+    width: 22.2,
+    depth: 30,
     surface: 'mud',
+    flattenY: 0.0
+  },
+  {
+    id: 'ranch_pasture',
+    labelFa: 'مرتع اسب‌های اصطبل',
+    labelEn: 'Ranch Horse Pasture',
+    shape: 'rect',
+    x: 74.0,
+    z: 25.75,
+    width: 22,
+    depth: 32,
+    surface: 'grass',
     flattenY: 0.0
   },
   {
@@ -130,5 +142,17 @@ export const SURFACE_ZONES: readonly SurfaceZone[] = [
     depth: 76,
     surface: 'grass',
     flattenY: 0.0
+  },
+  {
+    id: 'amusement_park',
+    labelFa: 'شهربازی سایلنت‌ورلد',
+    labelEn: 'SilentWorld Amusement Park',
+    shape: 'rect',
+    x: 686,
+    z: -583,
+    width: 104,
+    depth: 96,
+    surface: 'cobble',
+    flattenY: 34.5
   }
 ];

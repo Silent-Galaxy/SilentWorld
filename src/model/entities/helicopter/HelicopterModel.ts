@@ -4,8 +4,8 @@ import type { PhysicsWorld } from '../../physics/PhysicsWorld.ts';
 import { sampleWorldGroundHeight } from '../../world/data/MilitaryBaseLayout.ts';
 import { WORLD_CONFIG } from '../../world/WorldConfig.ts';
 
-const HELI_THIN_AIR_START = 82;
-const HELI_MAX_ALTITUDE = 112;
+const HELI_THIN_AIR_START = 740;
+const HELI_MAX_ALTITUDE = 880;
 
 export interface HeliInput {
   readonly forward: number;

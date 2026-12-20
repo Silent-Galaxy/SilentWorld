@@ -16,6 +16,7 @@ export type SpawnableAnimalKind =
   | 'bear'
   | 'eagle'
   | 'crow'
+  | 'frog'
   | 'chicken';
 
 export interface SavedVehicleSpawn {
@@ -68,6 +69,7 @@ export const SPAWNABLE_ANIMALS: readonly SpawnableAnimalOption[] = [
   { kind: 'rabbit', nameFa: 'خرگوش', nameEn: 'Rabbit', accent: '#a8a29e' },
   { kind: 'eagle', nameFa: 'عقاب طلایی', nameEn: 'Golden Eagle', accent: '#854d0e' },
   { kind: 'crow', nameFa: 'کلاغ', nameEn: 'Crow', accent: '#334155' },
+  { kind: 'frog', nameFa: 'قورباغه', nameEn: 'Frog', accent: '#4d7c0f' },
   { kind: 'chicken', nameFa: 'مرغ', nameEn: 'Chicken', accent: '#dc2626' }
 ];
 

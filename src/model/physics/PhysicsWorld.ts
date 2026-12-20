@@ -3,8 +3,10 @@ import { WORLD_CONFIG } from '../world/WorldConfig.ts';
 import { sampleTerrainHeight } from '../world/TerrainSampler.ts';
 import type { ChunkModelData } from '../world/ChunkDataBuilder.ts';
 import { MILITARY_COLLIDER_BOXES } from '../world/data/MilitaryBaseLayout.ts';
+import { AMUSEMENT_COLLIDER_BOXES } from '../world/data/AmusementParkLayout.ts';
+import { STABLE_COLLIDER_BOXES } from '../world/data/StableLayout.ts';
 import { WARDROBE_SITE, WARDROBE_WALLS } from '../world/data/WardrobeConfig.ts';
-import { ZOO_COLLIDER_BOXES } from '../world/data/ZooLayout.ts';
+import { ZOO_COLLIDER_BOXES, ZOO_ENCLOSURES } from '../world/data/ZooLayout.ts';
 
 export class PhysicsWorld {
   public readonly world: RAPIER.World;
@@ -99,6 +101,44 @@ export class PhysicsWorld {
         RAPIER.ColliderDesc.cuboid(zc.w * 0.5, zc.h * 0.5, zc.d * 0.5).setFriction(0.6),
         body
       );
+    }
+    for (const sc of STABLE_COLLIDER_BOXES) {
+      const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(sc.x, sc.y, sc.z));
+      this.world.createCollider(
+        RAPIER.ColliderDesc.cuboid(sc.w * 0.5, sc.h * 0.5, sc.d * 0.5).setFriction(0.6),
+        body
+      );
+    }
+    for (const pc of AMUSEMENT_COLLIDER_BOXES) {
+      const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(pc.x, pc.y, pc.z));
+      this.world.createCollider(
+        RAPIER.ColliderDesc.cuboid(pc.w * 0.5, pc.h * 0.5, pc.d * 0.5).setFriction(0.6),
+        body
+      );
+    }
+    for (const enc of ZOO_ENCLOSURES) {
+      for (const t of enc.trees) {
+        this.world.createCollider(
+          RAPIER.ColliderDesc.cylinder(1.4, 0.4).setTranslation(t.x, 1.42, t.z).setFriction(0.5)
+        );
+      }
+      for (const b of enc.boulders) {
+        this.world.createCollider(
+          RAPIER.ColliderDesc.cylinder(b.scale * 0.55, b.scale * 1.24).setTranslation(b.x, b.scale * 0.55, b.z).setFriction(0.7)
+        );
+        this.world.createCollider(
+          RAPIER.ColliderDesc.cylinder(b.scale * 0.4, b.scale * 0.7).setTranslation(b.x + b.scale * 0.52, b.scale * 0.4, b.z - b.scale * 0.32).setFriction(0.7)
+        );
+      }
+      if (enc.id !== 'zoo_aquarium') {
+        for (const bx of enc.solidBoxes) {
+          this.world.createCollider(
+            RAPIER.ColliderDesc.cuboid((bx.maxX - bx.minX) * 0.5, 0.4, (bx.maxZ - bx.minZ) * 0.5)
+              .setTranslation((bx.minX + bx.maxX) * 0.5, 0.4, (bx.minZ + bx.maxZ) * 0.5)
+              .setFriction(0.6)
+          );
+        }
+      }
     }
   }
 }

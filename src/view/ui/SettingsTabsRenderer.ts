@@ -55,6 +55,10 @@ export function renderSettingsTabHtml(
         <div class="m3-seg-group">${chunkHtml}</div>
       </div>
       ${toggleRow('bloomEnabled', t.bloomEnabled, s.bloomEnabled)}
+      ${toggleRow('fsrSharpen', t.fsrSharpen, s.fsrSharpen)}
+      ${sliderRow('sharpenStrength', t.sharpenStrength, `${Math.round(s.sharpenStrength * 100)}%`, 0, 1, 0.05, s.sharpenStrength)}
+      ${toggleRow('adaptiveRes', t.adaptiveRes, s.adaptiveRes)}
+      ${toggleRow('fpsGuard', t.fpsGuard, s.fpsGuard)}
       ${sliderRow('brightness', t.brightness, `${Math.round(s.brightness * 100)}%`, 0.65, 1.65, 0.05, s.brightness)}
       ${sliderRow('nightBrightness', t.nightBrightness, `${Math.round(s.nightBrightness * 100)}%`, 0.8, 1.6, 0.05, s.nightBrightness)}
       ${sliderRow('fov', t.fovLabel, `${s.fov}°`, 56, 96, 2, s.fov)}

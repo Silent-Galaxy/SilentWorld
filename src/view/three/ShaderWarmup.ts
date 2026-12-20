@@ -15,9 +15,10 @@ interface WarmupView {
 }
 
 const WARMUP_VIEWS: readonly WarmupView[] = [
-  { label: 'Plaza · Day', x: 0, z: 22, camX: 0, camY: 3.8, camZ: 29, camYaw: 0.25, camPitch: -0.15, timeHours: 11.5, timeOfDay: 'day' },
-  { label: 'Zoo · Sunset', x: -41, z: 63, camX: -41, camY: 4.5, camZ: 63, camYaw: 0.55, camPitch: -0.2, timeHours: 18.25, timeOfDay: 'sunset' },
-  { label: 'Zoo · Night', x: -41, z: 63, camX: -41, camY: 4.5, camZ: 63, camYaw: -0.7, camPitch: -0.2, timeHours: 23.0, timeOfDay: 'night' },
+  { label: 'Plaza & Horses', x: 8, z: 18, camX: 11, camY: 3.2, camZ: 18, camYaw: -0.8, camPitch: -0.15, timeHours: 11.5, timeOfDay: 'day' },
+  { label: 'Ranch & Herd', x: 52, z: 24, camX: 44, camY: 3.6, camZ: 24, camYaw: -1.5, camPitch: -0.18, timeHours: 11.5, timeOfDay: 'day' },
+  { label: 'Zoo · Sunset', x: -57, z: 58, camX: -52, camY: 5.2, camZ: 66, camYaw: 0.45, camPitch: -0.15, timeHours: 18.25, timeOfDay: 'sunset' },
+  { label: 'Zoo · Night', x: -60, z: 62, camX: -45, camY: 4.8, camZ: 63, camYaw: 1.2, camPitch: -0.18, timeHours: 23.0, timeOfDay: 'night' },
   { label: 'Airbase · Night', x: 168, z: -162, camX: 168, camY: 8.5, camZ: -162, camYaw: -0.65, camPitch: -0.22, timeHours: 23.0, timeOfDay: 'night' },
   { label: 'Orbit · Horizon', x: 0, z: 22, camX: -32, camY: 145, camZ: 22, camYaw: 0.4, camPitch: -0.58, timeHours: 11.5, timeOfDay: 'day' }
 ];
@@ -33,7 +34,7 @@ export async function runShaderWarmupSweep(
 ): Promise<void> {
   for (let i = 0; i < WARMUP_VIEWS.length; i++) {
     const v = WARMUP_VIEWS[i];
-    onStep?.(88 + i * 2, v.label);
+    onStep?.(87 + i * 2, v.label);
     setPaletteTime(v.timeOfDay);
     renderSnap({
       ...baseSnap,

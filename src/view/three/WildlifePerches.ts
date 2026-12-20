@@ -49,7 +49,9 @@ export class PerchRegistry {
       { id: 'stable_post_nw', x: 34.86, y: 1.32, z: 18.2, zone: 'stable', tall: false },
       { id: 'stable_post_sw', x: 34.86, y: 1.32, z: 33.2, zone: 'stable', tall: false },
       { id: 'oasis_rock_e', x: -291.5, y: 0.72, z: -108.0, zone: 'wild', tall: false },
-      { id: 'oasis_rock_nw', x: -374.0, y: 0.78, z: -145.0, zone: 'wild', tall: false }
+      { id: 'oasis_rock_nw', x: -374.0, y: 0.78, z: -145.0, zone: 'wild', tall: false },
+      { id: 'zoo_arch_north', x: -41.0, y: 5.45, z: 38.2, zone: 'city', tall: true },
+      { id: 'zoo_aviary_roof', x: -98.0, y: 6.35, z: 49.0, zone: 'city', tall: true }
     ];
     for (const s of statics) {
       this.nodes.push({

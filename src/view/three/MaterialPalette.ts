@@ -6,9 +6,12 @@ import {
   buildLampHaloGeo,
   buildLampPoleGeo
 } from './PropGeometryBuilder.ts';
+import { createLandmarkMaterials, type LandmarkMaterialSet } from './LandmarkMaterials.ts';
 import { createTerrainMaterial } from './TerrainMaterial.ts';
 import type { TexturePack } from './TextureLibrary.ts';
 import {
+  buildAcaciaCrownGeo,
+  buildAcaciaTrunkGeo,
   buildBroadleafCrownGeo,
   buildBroadleafTrunkGeo,
   buildCypressCrownGeo,
@@ -30,12 +33,14 @@ export interface MaterialPalette {
   readonly treeLeaf: THREE.MeshStandardMaterial;
   readonly treeLeafDepth: THREE.MeshDepthMaterial;
   readonly treeGeos: Record<TreeSpecies, TreeSpeciesGeos>;
+  readonly acaciaGeo: TreeSpeciesGeos;
   readonly lampPole: THREE.MeshStandardMaterial;
   readonly lampBulb: THREE.MeshStandardMaterial;
   readonly lampHalo: THREE.MeshBasicMaterial;
   readonly sharedPoleGeo: THREE.BufferGeometry;
   readonly sharedBulbGeo: THREE.BufferGeometry;
   readonly sharedHaloGeo: THREE.BufferGeometry;
+  readonly landmarks: LandmarkMaterialSet;
   setTimeOfDay(time: TimeOfDay): void;
   dispose(): void;
 }
@@ -99,10 +104,12 @@ export function createMaterialPalette(textures: TexturePack): MaterialPalette {
     pine: { trunk: buildPineTrunkGeo(), crown: buildPineCrownGeo() },
     cypress: { trunk: buildCypressTrunkGeo(), crown: buildCypressCrownGeo() }
   };
+  const acaciaGeo: TreeSpeciesGeos = { trunk: buildAcaciaTrunkGeo(), crown: buildAcaciaCrownGeo() };
 
   const sharedPoleGeo = buildLampPoleGeo();
   const sharedBulbGeo = buildLampBulbGeo();
   const sharedHaloGeo = buildLampHaloGeo();
+  const landmarks = createLandmarkMaterials(textures);
 
   return {
     terrain,
@@ -110,12 +117,14 @@ export function createMaterialPalette(textures: TexturePack): MaterialPalette {
     treeLeaf,
     treeLeafDepth,
     treeGeos,
+    acaciaGeo,
     lampPole,
     lampBulb,
     lampHalo,
     sharedPoleGeo,
     sharedBulbGeo,
     sharedHaloGeo,
+    landmarks,
     setTimeOfDay(time: TimeOfDay): void {
       lampBulb.emissiveIntensity = time === 'night' ? 4.2 : time === 'sunset' ? 2.4 : 0.15;
       lampHalo.opacity = time === 'night' ? 0.56 : time === 'sunset' ? 0.28 : 0.0;
@@ -129,10 +138,13 @@ export function createMaterialPalette(textures: TexturePack): MaterialPalette {
       lampPole.dispose();
       lampBulb.dispose();
       lampHalo.dispose();
+      landmarks.dispose();
       for (const sp of Object.values(treeGeos)) {
         sp.trunk.dispose();
         sp.crown.dispose();
       }
+      acaciaGeo.trunk.dispose();
+      acaciaGeo.crown.dispose();
       sharedPoleGeo.dispose();
       sharedBulbGeo.dispose();
       sharedHaloGeo.dispose();

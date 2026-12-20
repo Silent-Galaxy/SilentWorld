@@ -69,10 +69,10 @@ if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($originUrl)) {
         }
         & gh auth setup-git 2>$null | Out-Null
         $repoName = Split-Path -Leaf $projectRoot
-        & gh repo create $repoName --private --source=. --remote=origin --push
+        & gh repo create $repoName --public --source=. --remote=origin --push
         if ($LASTEXITCODE -ne 0) {
             $customName = Read-Host "Repo '$repoName' failed or exists. Enter another GitHub repo name"
-            Invoke-Native 'gh' @('repo', 'create', $customName.Trim(), '--private', '--source=.', '--remote=origin', '--push')
+            Invoke-Native 'gh' @('repo', 'create', $customName.Trim(), '--public', '--source=.', '--remote=origin', '--push')
         }
     } else {
         $manualUrl = Read-Host 'GitHub CLI unavailable. Paste an empty GitHub repo URL (or Enter to skip)'

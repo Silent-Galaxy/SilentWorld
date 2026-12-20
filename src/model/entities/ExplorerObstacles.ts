@@ -4,7 +4,9 @@ import { sampleTerrainHeight } from '../world/TerrainSampler.ts';
 import { WORLD_CONFIG } from '../world/WorldConfig.ts';
 import { MILITARY_BASE, MILITARY_COLLIDER_BOXES } from '../world/data/MilitaryBaseLayout.ts';
 import { WARDROBE_SITE, WARDROBE_WALLS } from '../world/data/WardrobeConfig.ts';
-import { ZOO_BOUNDS, ZOO_COLLIDER_BOXES } from '../world/data/ZooLayout.ts';
+import { pushOutZooObstacles } from '../world/data/ZooNavigation.ts';
+import { pushOutStableObstacles } from '../world/data/StableLayout.ts';
+import { pushOutAmusementObstacles } from '../world/data/AmusementParkLayout.ts';
 
 export interface VehicleObstacleSource {
   getSnapshot(): { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number };
@@ -14,6 +16,7 @@ export interface PointObstacleSource {
   readonly x: number;
   readonly y: number;
   readonly z: number;
+  readonly sheltered?: boolean;
 }
 
 export interface NpcCarObstacle {
@@ -28,7 +31,10 @@ export interface ExplorerObstacleEnv {
   readonly vehicles: readonly VehicleObstacleSource[];
   npcCars?: readonly NpcCarObstacle[];
   readonly horse: PointObstacleSource;
+  readonly horses?: readonly PointObstacleSource[];
   readonly helicopter: PointObstacleSource;
+  ranchAnimals?: readonly { readonly x: number; readonly z: number; readonly radius?: number; readonly sheltered?: boolean }[];
+  zooAnimals?: readonly { readonly x: number; readonly y: number; readonly z: number; readonly radius?: number; readonly sheltered?: boolean }[];
 }
 
 export interface MutableWalkerBody {
@@ -139,12 +145,9 @@ export function resolveExplorerObstacles(
       pushOutAabb(body, b.x, b.z, b.w * 0.5 + radius, b.d * 0.5 + radius);
     }
   }
-  if (body.x >= ZOO_BOUNDS.minX - 3 && body.x <= ZOO_BOUNDS.maxX + 3 && body.z >= ZOO_BOUNDS.minZ - 3 && body.z <= ZOO_BOUNDS.maxZ + 3) {
-    for (const zb of ZOO_COLLIDER_BOXES) {
-      if (body.y >= zb.y + zb.h * 0.5 - 0.15) continue;
-      pushOutAabb(body, zb.x, zb.z, zb.w * 0.5 + radius, zb.d * 0.5 + radius);
-    }
-  }
+  pushOutZooObstacles(body, radius);
+  pushOutStableObstacles(body, radius);
+  pushOutAmusementObstacles(body, radius);
 
   if (!env) return;
 
@@ -175,9 +178,20 @@ export function resolveExplorerObstacles(
       pushOutObb(body, nc.x, nc.z, nc.yaw, 0.94 + radius, 2.05 + radius);
     }
   }
-  if (body.y <= env.horse.y + 1.85) {
-    pushOutCircle(body, env.horse.x, env.horse.z, 0.85 + radius);
+  const horses = env.horses ?? [env.horse];
+  for (const h of horses) {
+    if (h.sheltered) continue;
+    if (body.y <= h.y + 1.85) pushOutCircle(body, h.x, h.z, 0.85 + radius);
   }
+  const pushAnimalPool = (list?: readonly { readonly x: number; readonly y?: number; readonly z: number; readonly radius?: number; readonly sheltered?: boolean }[]): void => {
+    if (!list) return;
+    for (const an of list) {
+      if (an.sheltered) continue;
+      if (Math.abs(body.y - (an.y ?? 0)) <= 1.65) pushOutCircle(body, an.x, an.z, (an.radius ?? 0.65) + radius);
+    }
+  };
+  if (body.y <= 2.6) pushAnimalPool(env.ranchAnimals);
+  pushAnimalPool(env.zooAnimals);
   if (body.y <= env.helicopter.y + 2.7 && env.helicopter.y - sampleTerrainHeight(env.helicopter.x, env.helicopter.z) < 2.2) {
     pushOutCircle(body, env.helicopter.x, env.helicopter.z, 2.25 + radius);
   }

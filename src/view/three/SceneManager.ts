@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import type { GameSettings } from '../../core/GameSettingsDefaults.ts';
+import { isMobileDevice } from '../../core/GameSettingsDefaults.ts';
+import { DynamicResolutionController, initAllSceneTextures, PerformanceGovernor, syncChunkLodAndShadows } from './AdaptiveRenderHelper.ts';
+import { TERRAIN_DETAIL_UNIFORMS } from './TerrainShaderChunks.ts';
 import type { ChunkModelData } from '../../model/world/ChunkDataBuilder.ts';
 import type { WorldModel, WorldSnapshot } from '../../model/world/WorldModel.ts';
 import { buildChunkGroup, disposeChunkGroup } from './ChunkMeshBuilder.ts';
@@ -8,9 +11,15 @@ import { EntityViewsManager } from './EntityViewsManager.ts';
 import { PlanetGlobeView } from './PlanetGlobeView.ts';
 import { PostProcessPipeline } from './PostProcessPipeline.ts';
 import { createTexturePack, type TexturePack } from './TextureLibrary.ts';
+import { AlpineMountainView } from './AlpineMountainView.ts';
 import { SkyAtmosphere } from './SkyAtmosphere.ts';
+import { UnderwaterEffects } from './UnderwaterEffects.ts';
+import { WaterPlanarReflection } from './WaterPlanarReflection.ts';
+import { WaterRippleSimulator } from './WaterRippleSimulator.ts';
 import { CURVE_UNIFORMS } from './WorldCurveShader.ts';
 import { TREE_WIND_UNIFORMS } from './TreeWindShader.ts';
+import { AQUARIUM_FX_UNIFORMS } from './WaterShaderEffects.ts';
+import { SHARED_WATER_SKY } from './StylizedWaterShader.ts';
 import { runShaderWarmupSweep } from './ShaderWarmup.ts';
 
 export interface RenderStats {
@@ -27,7 +36,11 @@ export class SceneManager {
   private readonly textures: TexturePack;
   private readonly palette: MaterialPalette;
   private readonly atmosphere: SkyAtmosphere;
+  private readonly underwaterFx: UnderwaterEffects;
+  private readonly waterRipples = new WaterRippleSimulator();
+  private readonly lakeReflection = new WaterPlanarReflection();
   private readonly planetView: PlanetGlobeView;
+  private readonly alpineMountain: AlpineMountainView;
   private readonly entityViews: EntityViewsManager;
   private readonly chunkGroups = new Map<string, THREE.Group>();
   private readonly buildQueue: ChunkModelData[] = [];
@@ -36,14 +49,25 @@ export class SceneManager {
   private readonly frustum = new THREE.Frustum();
   private readonly chunkSphere = new THREE.Sphere();
   private readonly tmpVec = new THREE.Vector3();
+  private readonly drsHelper = new DynamicResolutionController();
   private shadowSyncFrame = 0;
+  private readonly governor = new PerformanceGovernor();
+  private lastLodYaw = 0;
+  private isLowPreset = false;
+  private fpsGuardEnabled = true;
+  private shadowQualitySetting: GameSettings['shadowQuality'] = 'low';
   private baseFov = 72;
-  private baseFar = 460;
-  private allowBloom = true;
+  private baseFar = 380;
+  private allowBloom = false;
+  private dprScaleSetting = 0.9;
+  private adaptiveResEnabled = false;
+  private inWarmup = false;
+  private highFoliageShadows = false;
+  private readonly isMobile = isMobileDevice();
 
   constructor(container: HTMLElement, world: WorldModel) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.0);
+    this.renderer = new THREE.WebGLRenderer({ antialias: !this.isMobile, powerPreference: 'high-performance' });
+    const dpr = Math.min(window.devicePixelRatio || 1, this.isMobile ? 0.72 : 0.9);
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -54,7 +78,7 @@ export class SceneManager {
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.15, 650);
+    this.camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 650);
     this.camera.rotation.order = 'YXZ';
 
     this.textures = createTexturePack(this.renderer.capabilities.getMaxAnisotropy());
@@ -62,12 +86,19 @@ export class SceneManager {
     this.atmosphere = new SkyAtmosphere(this.scene, this.renderer, this.camera);
     const coreMats = [
       this.palette.terrain, this.palette.treeTrunk,
-      this.palette.treeLeaf, this.palette.lampPole, this.palette.lampBulb
+      this.palette.treeLeaf, this.palette.lampPole, this.palette.lampBulb,
+      ...this.palette.landmarks.materials
     ];
     for (const mat of coreMats) this.atmosphere.registerMaterial(mat);
     this.planetView = new PlanetGlobeView(this.scene);
+    this.alpineMountain = new AlpineMountainView(
+      this.textures, this.palette, this.atmosphere.getCloudTexture(),
+      (obj) => this.atmosphere.registerObjectMaterials(obj)
+    );
+    this.scene.add(this.alpineMountain.group);
+    this.underwaterFx = new UnderwaterEffects(this.scene);
     this.atmosphere.registerObjectMaterials(this.scene);
-    this.entityViews = new EntityViewsManager(this.scene, (obj) => this.atmosphere.registerObjectMaterials(obj));
+    this.entityViews = new EntityViewsManager(this.scene, (obj) => this.atmosphere.registerObjectMaterials(obj), this.textures, this.palette);
     this.postProcess = new PostProcessPipeline(this.renderer, this.scene, this.camera);
     this.postProcess.setPixelRatio(dpr);
 
@@ -78,17 +109,35 @@ export class SceneManager {
     window.addEventListener('resize', this.onResize);
   }
 
-  public applySettings(settings: GameSettings): void {
-    const baseDpr = Math.min(window.devicePixelRatio || 1, 1.25);
-    const finalDpr = Math.max(0.5, baseDpr * settings.dprScale);
+  private syncPixelRatio(): void {
+    const maxDpr = this.isMobile ? 0.9 : 1.25;
+    const baseDpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+    const raw = baseDpr * this.dprScaleSetting * this.drsHelper.scale;
+    const finalDpr = this.isMobile ? Math.min(0.9, Math.max(0.45, raw)) : Math.max(0.5, Math.min(1.5, raw));
     this.renderer.setPixelRatio(finalDpr);
     this.postProcess.setPixelRatio(finalDpr);
+  }
+
+  public applySettings(settings: GameSettings): void {
+    this.dprScaleSetting = settings.dprScale;
+    this.adaptiveResEnabled = settings.adaptiveRes;
+    this.fpsGuardEnabled = settings.fpsGuard;
+    this.isLowPreset = settings.graphicsPreset === 'low';
+    this.shadowQualitySetting = settings.shadowQuality;
+    if (!settings.adaptiveRes && !settings.fpsGuard) this.drsHelper.reset();
+    if (!settings.fpsGuard) this.governor.reset();
+    this.syncPixelRatio();
     this.baseFov = settings.fov;
     this.baseFar = settings.viewDistance;
     this.allowBloom = settings.bloomEnabled;
+    this.postProcess.setSharpen(settings.fsrSharpen, settings.sharpenStrength);
+    this.highFoliageShadows = settings.shadowQuality === 'high' || settings.shadowQuality === 'ultra';
     this.renderer.shadowMap.enabled = settings.shadowQuality !== 'off';
     this.renderer.shadowMap.needsUpdate = true;
     this.atmosphere.setShadowQuality(settings.shadowQuality);
+    this.atmosphere.setViewDistance(settings.viewDistance);
+    this.atmosphere.setBudgetFogBoost(1.0);
+    this.atmosphere.setSimpleClouds(this.isMobile || this.isLowPreset);
     this.atmosphere.setBrightness(settings.brightness, settings.nightBrightness);
   }
 
@@ -102,23 +151,38 @@ export class SceneManager {
       group.userData.csmReady = true;
       this.chunkGroups.set(chunk.key, group);
       this.scene.add(group);
+      this.alpineMountain.markChunkVisibilityDirty();
       this.entityViews.onChunkAdded(chunk.key, chunk.trees);
       built++;
     }
   }
 
   public render(snapshot: WorldSnapshot, dt = 0.016): void {
+    const budget = this.inWarmup ? 1.0 : this.governor.update(dt, this.fpsGuardEnabled);
+    const emergencyDrs = this.fpsGuardEnabled && budget <= 0.36;
+    if (this.drsHelper.recordFrame(dt, (this.adaptiveResEnabled || emergencyDrs) && !this.inWarmup)) this.syncPixelRatio();
+    TERRAIN_DETAIL_UNIFORMS.uTerrainDetailDist.value = (this.isMobile || this.isLowPreset ? 32 : 48) * (0.38 + 0.62 * budget);
+    this.atmosphere.setBudgetFogBoost(1 + (1 - budget) * 0.42);
+    this.atmosphere.setSimpleClouds(this.isMobile || this.isLowPreset || budget < 0.52);
+    const wantRendererShadow = this.shadowQualitySetting !== 'off' && (this.inWarmup || budget >= 0.38);
+    if (this.renderer.shadowMap.enabled !== wantRendererShadow) {
+      this.renderer.shadowMap.enabled = wantRendererShadow;
+      this.renderer.shadowMap.needsUpdate = true;
+    }
     this.flushBuildQueue(1);
     CURVE_UNIFORMS.uCamPos.value.set(snapshot.camX, snapshot.camY, snapshot.camZ);
     TREE_WIND_UNIFORMS.uTreeTime.value += dt;
+    AQUARIUM_FX_UNIFORMS.uTime.value += dt;
 
-    const targetFar = Math.max(this.baseFar, this.baseFar + snapshot.camY * 4.5);
+    const targetFar = Math.max(this.baseFar, 2600, this.baseFar + snapshot.camY * 4.5);
     const targetFov =
       snapshot.mountKind === 'car'
         ? Math.min(this.baseFov + 10, this.baseFov - 2 + snapshot.speed * 0.28)
-        : snapshot.mountKind === 'foot'
-          ? Math.min(this.baseFov + 9, this.baseFov - 1 + Math.max(0, snapshot.speed - 4.5) * 0.85 + snapshot.explorerSlide * 5.0)
-          : this.baseFov;
+        : snapshot.mountKind === 'horse'
+          ? Math.min(this.baseFov + 7, this.baseFov - 1 + snapshot.speed * 0.35)
+          : snapshot.mountKind === 'foot'
+            ? Math.min(this.baseFov + 9, this.baseFov - 1 + Math.max(0, snapshot.speed - 4.5) * 0.85 + snapshot.explorerSlide * 5.0)
+            : this.baseFov;
     let projDirty = false;
     if (Math.abs(this.camera.far - targetFar) > 80) {
       this.camera.far = targetFar;
@@ -139,22 +203,30 @@ export class SceneManager {
     this.projScreenMat.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.projScreenMat);
 
-    this.entityViews.sync(snapshot, dt, this.frustum);
-    if (this.shadowSyncFrame++ % 6 === 0) {
-      for (const grp of this.chunkGroups.values()) {
-        const t = grp.children[0];
-        const dSq = t ? (t.position.x - snapshot.camX) ** 2 + (t.position.z - snapshot.camZ) ** 2 : 0;
-        const inFrustum = !t || dSq <= 7225 || this.frustum.intersectsSphere(this.chunkSphere.set(this.tmpVec.set(t.position.x, 12, t.position.z), 115));
-        grp.visible = snapshot.camY > 40 || (dSq <= 67600 && inFrustum);
-        const want = dSq <= 3600;
-        if (grp.userData.shadowsOn !== want) {
-          grp.userData.shadowsOn = want;
-          grp.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.castShadow = want; });
-        }
-      }
+    this.entityViews.sync(snapshot, dt, this.frustum, budget);
+    if (!snapshot.thirdPerson && snapshot.mountKind === 'horse' && this.entityViews.getFirstPersonHorseEye(this.tmpVec)) {
+      this.camera.position.copy(this.tmpVec);
+      this.camera.updateMatrixWorld();
     }
+    const yawDelta = Math.abs(snapshot.camYaw - this.lastLodYaw);
+    if (this.shadowSyncFrame++ % 4 === 0 || yawDelta > 0.28) {
+      this.lastLodYaw = snapshot.camYaw;
+      syncChunkLodAndShadows(
+        this.chunkGroups, this.frustum, this.chunkSphere, this.tmpVec,
+        snapshot.camX, snapshot.camY, snapshot.camZ, snapshot.camYaw, this.baseFar, this.highFoliageShadows, this.isMobile, budget
+      );
+      this.alpineMountain.markChunkVisibilityDirty();
+    }
+    this.alpineMountain.update(dt, snapshot.camX, snapshot.camZ, this.frustum, budget, this.atmosphere, this.chunkGroups);
+    SHARED_WATER_SKY.uTime.value += dt;
+    this.atmosphere.fillMountainSkyParams(SHARED_WATER_SKY);
     this.planetView.update(snapshot.camX, snapshot.camY, snapshot.camZ, snapshot.timeOfDay, dt);
+    this.underwaterFx.update(snapshot, dt, this.atmosphere);
     this.atmosphere.updateFollow(snapshot.camX, snapshot.camY, snapshot.camZ, snapshot.timeHours, dt);
+    this.waterRipples.update(snapshot, dt);
+    if (!this.inWarmup) {
+      this.lakeReflection.update(this.renderer, this.scene, this.camera, snapshot, budget, this.isMobile || this.isLowPreset || this.shadowQualitySetting === 'off');
+    }
     this.renderer.toneMappingExposure = this.atmosphere.getExposure();
     this.postProcess.render(this.allowBloom, this.atmosphere.getBloomStrength());
   }
@@ -165,6 +237,11 @@ export class SceneManager {
       triangles: this.renderer.info.render.triangles,
       chunksLoaded: this.chunkGroups.size
     };
+  }
+
+  public getEffectiveBudget(): number {
+    const raw = this.fpsGuardEnabled ? this.governor.budget : 1.0;
+    return this.isMobile ? Math.min(0.62, raw) : raw;
   }
 
   public inspectEntity(snapshot: WorldSnapshot): string {
@@ -183,21 +260,37 @@ export class SceneManager {
     return this.entityViews.whenEntitiesReady();
   }
 
+  public whenMountEntitiesReady(): Promise<void> {
+    return this.entityViews.whenMountEntitiesReady();
+  }
+
+  public whenAmbientEntitiesReady(): Promise<void> {
+    return this.entityViews.whenAmbientEntitiesReady();
+  }
+
   public prewarmZoo(x: number, z: number, count: number, timeoutMs = 2400): Promise<void> {
     return this.entityViews.prewarmZoo(x, z, count, timeoutMs);
   }
 
   public async warmupShaders(snapshot: WorldSnapshot, onStep?: (pct: number, detail: string) => void): Promise<void> {
-    await runShaderWarmupSweep(
-      snapshot,
-      (s) => {
-        this.shadowSyncFrame = 0;
-        this.render(s, 0.016);
-      },
-      (t) => this.palette.setTimeOfDay(t),
-      () => this.renderer.compile(this.scene, this.camera),
-      onStep
-    );
+    this.inWarmup = true;
+    this.entityViews.setWarmupMode(true);
+    try {
+      onStep?.(86, 'GPU Textures');
+      initAllSceneTextures(this.renderer, this.scene, this.textures.getAllTextures());
+      await runShaderWarmupSweep(
+        snapshot,
+        (s) => { this.shadowSyncFrame = 0; this.render(s, 0.016); },
+        (t) => this.palette.setTimeOfDay(t),
+        () => this.renderer.compile(this.scene, this.camera),
+        onStep
+      );
+    } finally {
+      this.entityViews.setWarmupMode(false);
+      this.inWarmup = false;
+      this.shadowSyncFrame = 0;
+      this.render(snapshot, 0.016);
+    }
   }
 
   private removeChunk(key: string): void {
@@ -209,6 +302,7 @@ export class SceneManager {
     this.scene.remove(group);
     disposeChunkGroup(group);
     this.chunkGroups.delete(key);
+    this.alpineMountain.markChunkVisibilityDirty();
   }
 
   private readonly onResize = (): void => {
@@ -223,6 +317,10 @@ export class SceneManager {
     window.removeEventListener('resize', this.onResize);
     for (const key of Array.from(this.chunkGroups.keys())) this.removeChunk(key);
     this.entityViews.dispose();
+    this.alpineMountain.dispose();
+    this.underwaterFx.dispose();
+    this.waterRipples.dispose();
+    this.lakeReflection.dispose();
     this.planetView.dispose();
     this.postProcess.dispose();
     this.atmosphere.dispose();

@@ -51,6 +51,10 @@ export interface GameSettings {
   viewDistance: number;
   chunkRadius: number;
   bloomEnabled: boolean;
+  fsrSharpen: boolean;
+  sharpenStrength: number;
+  adaptiveRes: boolean;
+  fpsGuard: boolean;
   brightness: number;
   nightBrightness: number;
   fov: number;
@@ -69,13 +73,25 @@ export interface GameSettings {
 
 export const GRAPHICS_PRESET_PATCHES: Record<
   Exclude<GraphicsPreset, 'custom'>,
-  Pick<GameSettings, 'dprScale' | 'shadowQuality' | 'viewDistance' | 'chunkRadius' | 'bloomEnabled'>
+  Pick<
+    GameSettings,
+    'dprScale' | 'shadowQuality' | 'viewDistance' | 'chunkRadius' | 'bloomEnabled' | 'fsrSharpen' | 'sharpenStrength' | 'adaptiveRes' | 'fpsGuard'
+  >
 > = {
-  low: { dprScale: 0.75, shadowQuality: 'off', viewDistance: 320, chunkRadius: 1, bloomEnabled: false },
-  medium: { dprScale: 1.0, shadowQuality: 'medium', viewDistance: 460, chunkRadius: 2, bloomEnabled: true },
-  high: { dprScale: 1.15, shadowQuality: 'high', viewDistance: 580, chunkRadius: 2, bloomEnabled: true },
-  ultra: { dprScale: 1.4, shadowQuality: 'ultra', viewDistance: 720, chunkRadius: 3, bloomEnabled: true }
+  low: { dprScale: 0.72, shadowQuality: 'off', viewDistance: 280, chunkRadius: 1, bloomEnabled: false, fsrSharpen: false, sharpenStrength: 0.5, adaptiveRes: false, fpsGuard: true },
+  medium: { dprScale: 0.9, shadowQuality: 'low', viewDistance: 380, chunkRadius: 1, bloomEnabled: false, fsrSharpen: false, sharpenStrength: 0.45, adaptiveRes: false, fpsGuard: true },
+  high: { dprScale: 1.0, shadowQuality: 'high', viewDistance: 520, chunkRadius: 2, bloomEnabled: true, fsrSharpen: false, sharpenStrength: 0.35, adaptiveRes: false, fpsGuard: false },
+  ultra: { dprScale: 1.2, shadowQuality: 'ultra', viewDistance: 680, chunkRadius: 3, bloomEnabled: true, fsrSharpen: false, sharpenStrength: 0.25, adaptiveRes: false, fpsGuard: false }
 };
+
+export function isMobileDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  if (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) return true;
+  if (typeof window !== 'undefined') {
+    return window.innerWidth < 820 || window.matchMedia?.('(pointer: coarse)').matches === true;
+  }
+  return false;
+}
 
 export const DEFAULT_KEYBINDS: Record<KeyActionId, string> = {
   forward: 'KeyW',
@@ -136,13 +152,11 @@ export function computeStandardTouchLayout(
 }
 
 export function createDefaultGameSettings(): GameSettings {
+  const mobile = isMobileDevice();
+  const preset: Exclude<GraphicsPreset, 'custom'> = mobile ? 'low' : 'medium';
   return {
-    graphicsPreset: 'medium',
-    dprScale: 1.0,
-    shadowQuality: 'medium',
-    viewDistance: 460,
-    chunkRadius: 2,
-    bloomEnabled: true,
+    graphicsPreset: preset,
+    ...GRAPHICS_PRESET_PATCHES[preset],
     brightness: 1.0,
     nightBrightness: 1.05,
     fov: 72,

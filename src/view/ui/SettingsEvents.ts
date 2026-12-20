@@ -51,7 +51,7 @@ export function bindSettingsPanelEvents(
         return;
       }
       const next = { ...state.settings, [id]: v } as GameSettings;
-      if (id === 'dprScale' || id === 'viewDistance') next.graphicsPreset = 'custom';
+      if (id === 'dprScale' || id === 'viewDistance' || id === 'sharpenStrength') next.graphicsPreset = 'custom';
       if (valEl) {
         valEl.textContent = id === 'viewDistance' ? `${v} m` : id === 'fov' ? `${v}°` : id === 'timeSpeed' || id === 'lookSensitivity' ? `${v.toFixed(2).replace(/0$/, '')}x` : `${Math.round(v * 100)}%`;
       }
@@ -61,9 +61,9 @@ export function bindSettingsPanelEvents(
 
   backdrop.querySelectorAll<HTMLElement>('[data-toggle]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const id = btn.dataset.toggle as 'bloomEnabled' | 'audioEnabled' | 'invertY';
+      const id = btn.dataset.toggle as 'bloomEnabled' | 'fsrSharpen' | 'adaptiveRes' | 'fpsGuard' | 'audioEnabled' | 'invertY';
       const next = { ...state.settings, [id]: !state.settings[id] };
-      if (id === 'bloomEnabled') next.graphicsPreset = 'custom';
+      if (id === 'bloomEnabled' || id === 'fsrSharpen' || id === 'adaptiveRes' || id === 'fpsGuard') next.graphicsPreset = 'custom';
       actions.commit(next);
       actions.render();
     });

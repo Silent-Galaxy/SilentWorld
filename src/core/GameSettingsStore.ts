@@ -11,7 +11,7 @@ import {
 import { clamp } from './MathUtils.ts';
 import { readStorageJson, removeStorageKey, writeStorageJson } from './StorageHelper.ts';
 
-const SETTINGS_STORAGE_KEY = 'silentworld_settings_v2';
+const SETTINGS_STORAGE_KEY = 'silentworld_settings_v4';
 
 export function sanitizeSettings(raw: Partial<GameSettings> | null): GameSettings {
   const def = createDefaultGameSettings();
@@ -42,6 +42,10 @@ export function sanitizeSettings(raw: Partial<GameSettings> | null): GameSetting
     viewDistance: clamp(Number(raw.viewDistance ?? def.viewDistance), 260, 740),
     chunkRadius: clamp(Math.round(Number(raw.chunkRadius ?? def.chunkRadius)), 1, 3),
     bloomEnabled: typeof raw.bloomEnabled === 'boolean' ? raw.bloomEnabled : def.bloomEnabled,
+    fsrSharpen: typeof raw.fsrSharpen === 'boolean' ? raw.fsrSharpen : def.fsrSharpen,
+    sharpenStrength: clamp(Number(raw.sharpenStrength ?? def.sharpenStrength), 0, 1),
+    adaptiveRes: typeof raw.adaptiveRes === 'boolean' ? raw.adaptiveRes : def.adaptiveRes,
+    fpsGuard: typeof raw.fpsGuard === 'boolean' ? raw.fpsGuard : def.fpsGuard,
     brightness: clamp(Number(raw.brightness ?? def.brightness), 0.65, 1.65),
     nightBrightness: clamp(Number(raw.nightBrightness ?? def.nightBrightness), 0.8, 1.6),
     fov: clamp(Math.round(Number(raw.fov ?? def.fov)), 56, 96),

@@ -4,6 +4,7 @@ export interface HumanBoneSet {
   readonly pelvis?: THREE.Object3D;
   readonly spine?: THREE.Object3D;
   readonly spineChild?: THREE.Object3D;
+  readonly neck?: THREE.Object3D;
   readonly head?: THREE.Object3D;
   readonly thighL?: THREE.Object3D;
   readonly calfL?: THREE.Object3D;
@@ -30,42 +31,60 @@ const deltaQ = new THREE.Quaternion();
 const localQ = new THREE.Quaternion();
 const blendTargetQ = new THREE.Quaternion();
 
+const IGNORE_BONE_RE = /(?:^|_)(?:ik|fk|ctrl|pole|target|helper|twist)(?:$|_|\d)/;
+
+function firstBoneChild(bone: THREE.Object3D | undefined): THREE.Object3D | undefined {
+  if (!bone) return undefined;
+  return bone.children.find((c) => (c as THREE.Bone).isBone && !IGNORE_BONE_RE.test(c.name.toLowerCase()))
+    ?? bone.children.find((c) => (c as THREE.Bone).isBone)
+    ?? bone.children[0];
+}
+
 function findBone(root: THREE.Object3D, candidates: readonly string[]): THREE.Object3D | undefined {
-  let found: THREE.Object3D | undefined;
+  const bones: { obj: THREE.Object3D; norm: string }[] = [];
   root.traverse((o) => {
-    if (found) return;
-    const n = o.name.toLowerCase();
-    for (const c of candidates) {
-      if (n === c || n.endsWith(c)) {
-        found = o;
-        return;
-      }
-    }
+    if (o === root) return;
+    const norm = o.name.toLowerCase().replace(/^mixamorig[:_]?|^armature\|/, '');
+    if (!IGNORE_BONE_RE.test(norm)) bones.push({ obj: o, norm });
   });
-  return found;
+  for (const c of candidates) {
+    for (const b of bones) if (b.norm === c) return b.obj;
+  }
+  for (const c of candidates) {
+    for (const b of bones) if (b.norm.endsWith(c)) return b.obj;
+  }
+  return undefined;
 }
 
 export function extractHumanBones(root: THREE.Object3D): HumanBoneSet {
-  const spine = findBone(root, ['spine_01', 'spine1', 'spine', 'torso', 'abdomen']);
-  const calfL = findBone(root, ['calf_l', 'leftleg', 'lowerleg.l', 'shin.l']);
-  const calfR = findBone(root, ['calf_r', 'rightleg', 'lowerleg.r', 'shin.r']);
+  const pelvis = findBone(root, ['pelvis', 'hips', 'hip']);
+  const spine = findBone(pelvis ?? root, ['spine_01', 'spine1', 'spine_1', 'spine', 'torso', 'abdomen']);
+  const thighL = findBone(pelvis ?? root, ['thigh_l', 'leftupleg', 'upperleg.l', 'upperleg_l', 'thigh.l', 'l_thigh', 'l_upleg']);
+  const calfL = findBone(thighL ?? root, ['calf_l', 'leftleg', 'lowerleg.l', 'lowerleg_l', 'l_calf', 'l_leg', 'shin.l', 'shin_l']);
+  const thighR = findBone(pelvis ?? root, ['thigh_r', 'rightupleg', 'upperleg.r', 'upperleg_r', 'thigh.r', 'r_thigh', 'r_upleg']);
+  const calfR = findBone(thighR ?? root, ['calf_r', 'rightleg', 'lowerleg.r', 'lowerleg_r', 'r_calf', 'r_leg', 'shin.r', 'shin_r']);
+  const upperArmL = findBone(spine ?? root, ['upperarm_l', 'leftarm', 'upperarm.l', 'l_upperarm', 'l_arm']);
+  const lowerArmL = findBone(upperArmL ?? root, ['lowerarm_l', 'leftforearm', 'lowerarm.l', 'forearm_l', 'l_forearm', 'l_lowerarm']);
+  const upperArmR = findBone(spine ?? root, ['upperarm_r', 'rightarm', 'upperarm.r', 'r_upperarm', 'r_arm']);
+  const lowerArmR = findBone(upperArmR ?? root, ['lowerarm_r', 'rightforearm', 'lowerarm.r', 'forearm_r', 'r_forearm', 'r_lowerarm']);
   return {
-    pelvis: findBone(root, ['pelvis', 'hips']),
+    pelvis,
     spine,
-    spineChild: findBone(root, ['spine_02', 'spine_03', 'spine2', 'chest', 'neck_01', 'neck']) ?? spine?.children[0],
-    head: findBone(root, ['head', 'neck_01']),
-    thighL: findBone(root, ['thigh_l', 'leftupleg', 'upperleg.l', 'thigh.l']),
+    spineChild: findBone(spine ?? root, ['spine_02', 'spine_03', 'spine2', 'chest', 'upperchest', 'neck_01', 'neck']) ?? firstBoneChild(spine),
+    neck: findBone(spine ?? root, ['neck_01', 'neck_02', 'neck']),
+    head: findBone(spine ?? root, ['head', 'neck_01']),
+    thighL,
     calfL,
-    footL: findBone(root, ['foot_l', 'leftfoot', 'ankle.l', 'foot.l']) ?? calfL?.children[0],
-    thighR: findBone(root, ['thigh_r', 'rightupleg', 'upperleg.r', 'thigh.r']),
+    footL: findBone(calfL ?? root, ['foot_l', 'leftfoot', 'ankle.l', 'foot.l', 'l_foot']) ?? firstBoneChild(calfL),
+    thighR,
     calfR,
-    footR: findBone(root, ['foot_r', 'rightfoot', 'ankle.r', 'foot.r']) ?? calfR?.children[0],
-    upperArmL: findBone(root, ['upperarm_l', 'leftarm', 'upperarm.l']),
-    lowerArmL: findBone(root, ['lowerarm_l', 'leftforearm', 'lowerarm.l']),
-    handL: findBone(root, ['hand_l', 'lefthand', 'wrist.l', 'palm.l']),
-    upperArmR: findBone(root, ['upperarm_r', 'rightarm', 'upperarm.r']),
-    lowerArmR: findBone(root, ['lowerarm_r', 'rightforearm', 'lowerarm.r']),
-    handR: findBone(root, ['hand_r', 'righthand', 'wrist.r', 'palm.r'])
+    footR: findBone(calfR ?? root, ['foot_r', 'rightfoot', 'ankle.r', 'foot.r', 'r_foot']) ?? firstBoneChild(calfR),
+    upperArmL,
+    lowerArmL,
+    handL: findBone(lowerArmL ?? root, ['hand_l', 'lefthand', 'wrist.l', 'hand.l', 'palm.l', 'l_hand', 'l_wrist']) ?? firstBoneChild(lowerArmL),
+    upperArmR,
+    lowerArmR,
+    handR: findBone(lowerArmR ?? root, ['hand_r', 'righthand', 'wrist.r', 'hand.r', 'palm.r', 'r_hand', 'r_wrist']) ?? firstBoneChild(lowerArmR)
   };
 }
 
@@ -113,26 +132,10 @@ export function aimBone(
 export function applyMountedSkinnedPose(
   bones: HumanBoneSet,
   groupRoot: THREE.Object3D,
-  mode: 'horse' | 'car' | 'heli',
-  steerRad: number,
-  gaitPhase: number,
-  isGallop: boolean
+  mode: 'car' | 'heli',
+  steerRad: number
 ): void {
   groupRoot.updateMatrixWorld(true);
-  if (mode === 'horse') {
-    const sway = isGallop ? Math.cos(gaitPhase) * 0.08 : 0;
-    aimBone(bones.spine, bones.spineChild, 0, 0.96, -0.22 - sway, groupRoot);
-    aimBone(bones.thighL, bones.calfL, -0.62, -0.52, -0.58, groupRoot);
-    aimBone(bones.thighR, bones.calfR, 0.62, -0.52, -0.58, groupRoot);
-    aimBone(bones.calfL, bones.footL, -0.08, -0.96, 0.24, groupRoot, 1, true);
-    aimBone(bones.calfR, bones.footR, 0.08, -0.96, 0.24, groupRoot, 1, true);
-    const pull = Math.max(-0.22, Math.min(0.22, steerRad));
-    aimBone(bones.upperArmL, bones.lowerArmL, -0.14, -0.64, -0.72 + pull * 0.35, groupRoot);
-    aimBone(bones.upperArmR, bones.lowerArmR, 0.14, -0.64, -0.72 - pull * 0.35, groupRoot);
-    aimBone(bones.lowerArmL, bones.handL, 0.14, -0.16, -0.97 + pull * 0.4, groupRoot, 1, true);
-    aimBone(bones.lowerArmR, bones.handR, -0.14, -0.16, -0.97 - pull * 0.4, groupRoot, 1, true);
-    return;
-  }
 
   aimBone(bones.spine, bones.spineChild, 0, 0.95, 0.3, groupRoot, 0.85);
   aimBone(bones.thighL, bones.calfL, -0.04, 0.14, -0.98, groupRoot);
@@ -147,5 +150,65 @@ export function applyMountedSkinnedPose(
   aimBone(bones.upperArmR, bones.lowerArmR, 0.04 + wheelTurn * 0.1, -0.52 + rLift * 0.4, -0.85, groupRoot);
   aimBone(bones.lowerArmL, bones.handL, 0.1 + wheelTurn * 0.18, 0.14 + lLift, -0.97, groupRoot, 1, true);
   aimBone(bones.lowerArmR, bones.handR, -0.1 + wheelTurn * 0.18, 0.14 + rLift, -0.97, groupRoot, 1, true);
+}
+
+type TwoBoneIkFn = (
+  r: THREE.Object3D | undefined, m: THREE.Object3D | undefined, e: THREE.Object3D | undefined,
+  tgt: THREE.Vector3, px: number, py: number, pz: number, root: THREE.Object3D
+) => void;
+
+export function stabilizeStandingIdle(
+  bones: HumanBoneSet,
+  groupRoot: THREE.Object3D,
+  pelvisRestPos: THREE.Vector3,
+  footRestL: THREE.Vector3,
+  footRestR: THREE.Vector3,
+  solveIk: TwoBoneIkFn
+): void {
+  const { pelvis, thighL, thighR, calfL, calfR, footL, footR } = bones;
+  if (!pelvis || !pelvis.parent || !thighL || !thighR) return;
+  groupRoot.updateMatrixWorld(true);
+
+  pelvis.getWorldPosition(pWorld);
+  groupRoot.worldToLocal(pWorld);
+  pWorld.x = pelvisRestPos.x;
+  pWorld.y = Math.min(pWorld.y, pelvisRestPos.y - 0.012);
+  pWorld.z = pelvisRestPos.z;
+  groupRoot.localToWorld(pWorld);
+  pelvis.parent.worldToLocal(pWorld);
+  pelvis.position.copy(pWorld);
+  pelvis.updateMatrixWorld(true);
+
+  thighL.getWorldPosition(pWorld);
+  thighR.getWorldPosition(cWorld);
+  groupRoot.getWorldQuaternion(rootInvQ).invert();
+  curDir.subVectors(cWorld, pWorld).applyQuaternion(rootInvQ);
+  if (curDir.lengthSq() > 1e-6) {
+    curDir.normalize();
+    tgtDir.set(1, 0, 0);
+    groupRoot.getWorldQuaternion(parentWorldQ);
+    deltaQ.setFromUnitVectors(curDir, tgtDir);
+    deltaQ.premultiply(parentWorldQ).multiply(rootInvQ);
+    pelvis.parent.getWorldQuaternion(parentWorldQ);
+    parentInvQ.copy(parentWorldQ).invert();
+    localQ.copy(parentInvQ).multiply(deltaQ).multiply(parentWorldQ);
+    pelvis.quaternion.premultiply(localQ);
+    pelvis.updateMatrixWorld(true);
+  }
+
+  solveIk(thighL, calfL, footL, footRestL, -0.1, 0.05, -1.0, groupRoot);
+  solveIk(thighR, calfR, footR, footRestR, 0.1, 0.05, -1.0, groupRoot);
+}
+
+export function groundActiveSkinFeet(bones: HumanBoneSet, groupRoot: THREE.Object3D, targetFootY: number): void {
+  const { footL, footR } = bones;
+  if (!footL || !footR) return;
+  groupRoot.updateMatrixWorld(true);
+  footL.getWorldPosition(pWorld);
+  footR.getWorldPosition(cWorld);
+  groupRoot.worldToLocal(pWorld);
+  groupRoot.worldToLocal(cWorld);
+  const deltaY = targetFootY - Math.min(pWorld.y, cWorld.y);
+  if (Math.abs(deltaY) > 0.002) groupRoot.position.y += Math.max(-0.42, Math.min(0.35, deltaY));
 }
 

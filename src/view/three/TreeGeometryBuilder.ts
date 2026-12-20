@@ -54,6 +54,24 @@ const BROADLEAF_BUILT = buildProceduralTree(BROADLEAF_SPEC);
 const PINE_BUILT = buildProceduralTree(PINE_SPEC);
 const CYPRESS_BUILT = buildProceduralTree(CYPRESS_SPEC);
 
+const ACACIA_SPEC: BranchSpec = {
+  seed: 5527,
+  levels: 3,
+  children: [5, 3, 0],
+  length: [3.6, 0.84, 0.72],
+  radius: [0.3, 0.52, 0.55],
+  sections: [5, 3, 2],
+  segments: [6, 4, 3],
+  spread: [0, 1.18, 0.96],
+  gnarliness: [0.18, 0.22, 0.22],
+  upward: [0.06, 0.09, 0.05],
+  rootFlare: 0.44,
+  leafStartLevel: 2,
+  childStartFrac: 0.58
+};
+
+const ACACIA_BUILT = buildProceduralTree(ACACIA_SPEC);
+
 function buildCanopyFromAnchors(
   anchors: readonly LeafAnchor[],
   seed: number,
@@ -137,4 +155,12 @@ export function buildCypressTrunkGeo(): THREE.BufferGeometry {
 
 export function buildCypressCrownGeo(): THREE.BufferGeometry {
   return buildCanopyFromAnchors(CYPRESS_BUILT.anchors, 9173, 1.4, 2, 4.8, 1.15);
+}
+
+export function buildAcaciaTrunkGeo(): THREE.BufferGeometry {
+  return ACACIA_BUILT.trunkGeo.clone();
+}
+
+export function buildAcaciaCrownGeo(): THREE.BufferGeometry {
+  return buildCanopyFromAnchors(ACACIA_BUILT.anchors, 5591, 1.78, 2, 4.1, 0.42);
 }

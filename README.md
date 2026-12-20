@@ -36,7 +36,8 @@
 
 Imagine clicking a single link in your browser—on a laptop or a phone—and stepping straight into a **4096 m × 4096 m 3D open world** with **no download, no launcher, and no paywall**.
 
-You spawn in a sunlit plaza surrounded by rolling hills, paved highways, and off-road trails. Within seconds you can sprint and slide across grass or asphalt, hop into a **Peugeot 405**, **Saipa Pride 131**, **Paykan Classic**, **Nissan Zamyad**, or a **Ferrari**, saddle up a **horse**, lift off in a **helicopter**, explore a **13-species zoo**, or trek out to a **wilderness oasis lake** where predators and prey roam on their own.
+You spawn in a sunlit plaza surrounded by rolling hills, paved highways, and off-road trails. Within seconds you can sprint and slide across grass or asphalt, summon and drive a **Peugeot 405**, **Saipa Pride 131**, **Paykan Classic**, **Nissan Zamyad**, or **Ferrari**, ride any of **5 horses**, pilot a **helicopter**, visit a **20-species zoo & overhead Sky Aquarium**, ride **5 animated carnival attractions**, climb **765 m Mount Silent** past alpine waterfalls, or trek out to the **wilderness oasis lake** where predators and prey roam on their own.
+
 
 - **Instant Play**: Hosted as static assets on Cloudflare Workers — open [`silent-world.amiralisalehpoor.workers.dev`](https://silent-world.amiralisalehpoor.workers.dev) and explore.
 - **Desktop & Mobile Ready**: Full Pointer-Lock mouse/keyboard support **plus** an automatic, drag-and-drop customizable **Mobile Touch HUD**.
@@ -46,12 +47,15 @@ You spawn in a sunlit plaza surrounded by rolling hills, paved highways, and off
 
 ## ✨ Cool Features Worth Trying Right Now
 
-1. **Iranian Classics Meet Real-Time Drift Tuning (`G`)**: Drive iconic Iranian vehicles (`Saipa Pride 131`, `Peugeot 405 GLX`, `Paykan Classic`, `Nissan Zamyad Blue`) or a sports coupe, then press `G` to tweak suspension, ABS, and drift physics live while driving.
-2. **Garage & Animal Spawner (`B`)**: Summon any vehicle or animal right in front of you—and your custom spawns are saved locally so your world stays yours across reloads.
-3. **Wardrobe Boutique (`E`)**: Walk up to the boutique west of the plaza to swap outfits and personalize your explorer.
-4. **Live `Shift+C` Entity Rig Inspector**: Built for builders and curious developers—press `Shift+C` on foot or inside any vehicle/horse/helicopter to copy a real-time JSON snapshot of live Three.js sockets, transforms, sizes, and physics state straight to your clipboard.
-5. **Dynamic Atmosphere (`T`)**: Cycle smoothly through **Day**, golden **Sunset**, and starry **Night** with Rayleigh/Mie sky scattering, wind-animated trees, and car/chopper headlights (`H`).
-6. **Zero-Stutter Procedural Horse**: While you explore, `HorseMeshFactory` builds a high-detail animated horse asynchronously inside a Web Worker so the main render loop never freezes.
+1. **Iranian Classics Meet Real-Time Drift Tuning (`G`)**: Summon and drive iconic Iranian vehicles (`Saipa Pride 131`, `Peugeot 405 GLX`, `Paykan Classic`, `Nissan Zamyad Blue`) or a sports coupe, then press `G` to tweak suspension, ABS, and drift physics live while driving.
+2. **Garage & Animal Spawner (`B`)**: Spawn any vehicle or animal right in front of you—custom spawns persist locally across reloads.
+3. **Wardrobe Boutique (`E`)**: Visit the boutique west of the plaza (`-44.25, 22.01`) to switch between **7 playable skins** (`Explorer`, `Photographer`, `Street Hoodie`, `Gentleman`, `Executive`, `Garden Dress`, `Road Worker`).
+4. **Mount Silent Alpine Peak & Amusement Park**: Ascend the **765 m alpine peak** with **3 waterfalls, alpine marsh, ski piste, stairs, and mountain road**, or explore the **Amusement Park (`686, -583`)** featuring **5 animated rides** (Ferris Wheel, Carousel, Pirate Ship, Wave Swinger, and 26.6 m Drop Tower) plus carnival stalls.
+5. **20-Species Zoo, Optical Aquariums & Sky Aquarium**: Explore 12 biome enclosures with **diegetic 3D shelters & doorway emergence**, an optical shark tank, reef basin, frog paludarium, elevated aviary, and a **curved overhead Sky Aquarium**—powered by Snell's Window/TIR, volumetric god-rays, Voronoi caustics, interactive ripples, planar reflections, and wet-shore shaders.
+6. **Zero-Stutter Procedural Horses & Living Ranch**: Ride **5 distinct horses** (async Web Worker generation with walk/trot/gallop gaits, rearing, carrot feeding, and ranch waste/sweeper NPC routines).
+7. **True 1st-Person Body (`V`) & Adaptive FPS Guard**: Toggle 1st-person while keeping your full body/legs visible (head hidden only from camera, preserved in shadows), backed by forward-cone culling and a closed-loop `PerformanceGovernor` (with optional `FSR-CAS` sharpening & `Bloom`).
+8. **Dynamic Atmosphere (`T`) & `Shift+C` Rig Inspector**: Cycle **Day**, golden **Sunset**, and starry **Night** with headlights (`H`), or press `Shift+C` (`Alt+C` for coords) to copy a live JSON rig & socket snapshot.
+
 
 ---
 
@@ -129,11 +133,14 @@ flowchart LR
         Stream --> Terr["TerrainSampler<br/>6 Physical Surfaces"]
     end
     Terr --> Plaza["Central Plaza & Spawn<br/>0, 22"]
-    Terr --> Shop["Wardrobe Boutique<br/>Outfit Customization"]
-    Terr --> Ranch["Central Ranch & Stables<br/>46, 25"]
-    Terr --> Zoo["13-Species Zoo<br/>Enclosures · Aquarium · Aviary"]
+    Terr --> Shop["Wardrobe Boutique<br/>-44, 22 · 7 Playable Skins"]
+    Terr --> Ranch["Central Ranch & Stables<br/>46, 25 · 5 Horses & Sweeper"]
+    Terr --> Zoo["20-Species Zoo<br/>12 Enclosures · Ground & Sky Aquarium"]
     Terr --> Oasis["West Oasis Lake<br/>-340, -110 · Wildlife AI"]
-    Terr --> Base["Military Base<br/>Landmarks & Helipad"]
+    Terr --> Base["Military Airbase<br/>185, -185 · Helipad"]
+    Terr --> Alpine["Mount Silent Peak<br/>765m · Waterfalls · Marsh · Ski Piste"]
+    Terr --> Park["Amusement Park<br/>686, -583 · 5 Animated Rides"]
+
 ```
 
 ---
@@ -185,7 +192,7 @@ flowchart LR
     Pack --> Hook["attachCsmToMaterial<br/>Chained Shader Hooks"]
     Shaders["TerrainMaterial · WorldCurve · TreeWind"] --> Hook
     Sky["SkyAtmosphere<br/>Rayleigh/Mie + PMREM IBL"] --> Lights["3-Cascade CSM Shadows<br/>PCFShadowMap"]
-    Hook --> Post["PostProcessPipeline<br/>ACESFilmic + Optional Bloom"]
+    Hook --> Post["PostProcessPipeline<br/>ACESFilmic + Opt-In FSR-CAS / Bloom"]
     Lights --> Post
     Post --> Budget["WebGL2 Safe Output<br/>Max 12 custom samplers"]
 ```
@@ -294,7 +301,7 @@ One of the guiding principles of this project was proving that a rich 3D browser
 | **Crouch / Slide** | `C` or `Ctrl` | — | — |
 | **Interact / Mount / Shop** | `E` | `E` Exit / Dismount | `E` Exit Helicopter |
 | **Camera / Fly / Time** | `V` Cam · `F` Fly · `T` Time | `V` Cam · `R` Recover | `V` Cam · `F` Exit Fly |
-| **Tools & Settings** | `B` Spawn · `L` Lang · `Esc` / `O` Settings | `G` Handling · `H` Lights | `H` Spotlight |
+| **Tools & Settings** | `B` Spawn · `L` Lang · `Esc` / `O` / `F10` Settings | `G` Handling · `H` Lights | `H` Spotlight |
 | **Developer Inspectors** | `Shift+C` Rig JSON · `Alt+C` Coords | `Shift+C` Rig JSON | `Shift+C` Rig JSON |
 
 ---
@@ -314,26 +321,35 @@ npm install
 # 3. Start local dev server
 npm run dev
 
-# 4. Type-check & build production bundle
+# 4. Verify spatial map sync & zero overlaps
+npm run map:check
+
+# 5. Type-check & build production bundle (dist/)
 npm run build
 
-# 5. Preview production build
+# 6. Preview production build locally
 npm run preview
+
+# 7. Deploy static assets to Cloudflare Workers (wrangler.jsonc -> ./dist)
+npx wrangler deploy
 ```
 
-For Windows one-command GitHub sync + Cloudflare Workers Static Assets deployment:
+For Windows one-command GitHub commit/push + build + Cloudflare Workers deployment:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1
 ```
 
+
 ---
 
 ## 🗺 Roadmap
 
-- [ ] **Story & Mission Framework**: Layer quest triggers, dialogue hooks, and objective tracking onto the headless `src/model/` core.
-- [ ] **Expanded World Interactions**: Deeper NPC routines, interactive buildings, and scenario presets.
-- [ ] **Bundle & Mobile Optimization**: Aggressive code-splitting, frame-pacing refinements, and richer ambient soundscapes.
+- [ ] **Ocean Swells & Deep Sea Biomes (`WATER-00` / `TASK-01`)**: Multi-spectrum ocean swells, coastal beaches, swamps, and deep underwater exploration.
+- [ ] **Immersive 3D Soundscape (`TASK-07`)**: Surface/speed-aware footsteps, horse hooves, punchier engine & gear audio, wildlife calls, and ambient nature soundscapes.
+- [ ] **Living World & Infrastructure**: Expanded Airport & Military Power Plant, aerial sky-tram/rollercoaster, horse-riding NPCs, and shift-based city routines.
+- [ ] **Story, Missions & Multi-Planet Vision**: Layer quest triggers, dialogue hooks, and multi-planet travel onto the headless `src/model/` core.
+
 
 ---
 
@@ -352,11 +368,12 @@ powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1
 - تمام فایل‌های کد سبک و ماژولار نگه داشته شده‌اند تا توسعه مداوم پروژه در آینده سریع و قابل نگهداری بماند.
 
 ### امکانات جذاب فعلی داخل بازی
-- **تنوع وسایل نقلیه و تیونینگ لحظه‌ای (`G`):** رانندگی با خودروهای **پراید ۱۳۱، پژو ۴۰۵، پیکان کلاسیک، نیسان آبی زامیاد** و خودروی اسپرت، همراه با تنظیم زنده دریفت، تعلیق، ABS و نور چراغ‌ها (`H`).
-- **اسب‌سواری و پرواز با هلیکوپتر:** سواری روی اسب با انیمیشن و گام‌های واقعی (قدم، یورتمه، تاخت) و پرواز بر فراز کل نقشه با هلیکوپتر.
-- **باغ‌وحش ۱۳ گونه‌ای و حیات‌وحش زنده:** حضور شیر، یوزپلنگ، خرس، گرگ، روباه، گوزن، مار، خرگوش، آکواریوم ماهی و قورباغه، عقاب و حیوانات مزرعه همراه با رفتار هوشمند شکار و بقا.
-- **بوتیک لباس (`E`) و گاراژ/اسپانر (`B`):** تعویض لباس کاراکتر و افزودن خودرو یا حیوان دلخواه در لحظه و ذخیره خودکار آن‌ها.
-- **گرافیک، زبان و منابع ۱۰۰٪ رایگان:** تمام بافت‌ها (`Poly Haven` با استاندارد CC0 و نرمال‌مپ‌های OpenGL)، مدل کاراکتر (`Quaternius` CC0)، موتور فیزیک (`Rapier3D`)، کتابخانه حیوانات و حتی میزبانی (`Cloudflare Workers` + `GitHub`) از منابع **رایگان و متن‌باز** انتخاب شده‌اند و کل بازی در لحظه بین **فارسی (راست‌به‌چپ)** و **انگلیسی** جابه‌جا می‌شود (`L`).
+- **تنوع وسایل نقلیه و تیونینگ لحظه‌ای (`G`):** اسپان و رانندگی با خودروهای **پراید ۱۳۱، پژو ۴۰۵، پیکان کلاسیک، نیسان آبی زامیاد** و خودروی اسپرت، همراه با تنظیم زنده دریفت، تعلیق، ABS و نور چراغ‌ها (`H`).
+- **کوهستان Mount Silent و شهربازی زنده:** صعود به قله برفی **۷۶۵ متری** با ۳ آبشار، مرداب کوهستانی، پیست اسکی و جاده کوهستانی، به‌علاوه **شهربازی** مجهز به ۵ وسیله متحرک (چرخ‌وفلک، کاروسل، کشتی صبا، تاب چرخان و برج سقوط).
+- **اسب‌سواری (۵ اسب متمایز) و پرواز با هلیکوپتر:** سواری روی اسب‌ها با انیمیشن و گام‌های واقعی (قدم، یورتمه، تاخت)، تغذیه هویج و شبیه‌سازی مزرعه در کنار پرواز بر فراز نقشه با هلیکوپتر.
+- **باغ‌وحش ۲۰ گونه‌ای، آکواریوم‌ها و آکواریوم آسمانی:** ۱۲ محوطه با شلترهای سه‌بعدی واقعی، مخزن کوسه و صخره، پالوداریوم قورباغه، پرندگان و **آکواریوم آسمانی حلقوی**—همراه با آپتیک پیشرفته آب (پرتوهای God-Ray، پنجره اسنل، موج‌های تعاملی، بازتاب آب و ساحل خیس).
+- **بوتیک ۷ لباسه (`E`)، گاراژ/اسپانر (`B`) و اول‌شخص واقعی (`V`):** تعویض بین ۷ استایل کاراکتر، اسپان خودرو یا حیوان با ذخیره محلی، و نمای اول‌شخص با نمایش کامل بدن و پاها.
+- **گرافیک هوشمند، زبان و منابع ۱۰۰٪ رایگان:** کنترل خودکار فریم (`PerformanceGovernor`)، پشتیبانی اختیاری از `FSR-CAS` و `Bloom`، بافت‌های `Poly Haven` (CC0)، کاراکتر `Quaternius` (CC0)، فیزیک `Rapier3D`، میزبانی رایگان `Cloudflare Workers` و تغییر آنی زبان بین **فارسی (راست‌به‌چپ)** و **انگلیسی** (`L`).
 
 🎮 **اجرای آنلاین بدون نصب:** https://silent-world.amiralisalehpoor.workers.dev  
 ⭐ اگر پروژه برایتان جالب بود، یک **Star** در گیت‌هاب خیلی انرژی می‌ده!

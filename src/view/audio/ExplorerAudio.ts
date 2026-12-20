@@ -10,6 +10,8 @@ export class ExplorerAudio {
   private prevLandImpact = 0;
   private prevDoubleJump = 0;
   private slideStepTimer = 0;
+  private prevWaterDepth = 0;
+  private swimStrokeIdx = 0;
   private volumeMul = 0.85;
   private enabled = true;
 
@@ -36,15 +38,32 @@ export class ExplorerAudio {
     const now = this.ctx.currentTime;
 
     if (snap.mountKind === 'foot') {
+      const inWater = snap.waterDepth > 0.12 && snap.waterKind !== 'none';
+      const isMarsh = snap.waterKind === 'marsh';
+      if (snap.waterDepth > 0.3 && this.prevWaterDepth <= 0.3) {
+        this.playWaterSplash(0.32, 0.92, true, isMarsh);
+      }
+      this.prevWaterDepth = snap.waterDepth;
+
       const stepIdx = Math.floor(snap.explorerStridePhase / Math.PI);
       if (snap.explorerGrounded && snap.speed > 0.7 && stepIdx !== this.lastStepIdx) {
         const sprintRatio = Math.min(1, snap.speed / 10);
-        this.playStep(snap.surface, 0.2 + sprintRatio * 0.16, stepIdx % 2 === 0 ? 0.96 : 1.04);
+        if (inWater) this.playWaterSplash(0.18 + sprintRatio * 0.12, stepIdx % 2 === 0 ? 0.95 : 1.08, false, isMarsh);
+        else this.playStep(snap.surface, 0.2 + sprintRatio * 0.16, stepIdx % 2 === 0 ? 0.96 : 1.04);
       }
       this.lastStepIdx = stepIdx;
 
+      if (snap.explorerPosture === 'swim') {
+        const swimIdx = Math.floor(snap.explorerStridePhase / (Math.PI * 1.1));
+        if (swimIdx !== this.swimStrokeIdx && snap.speed > 0.35) {
+          this.playWaterSplash(0.16 + Math.min(0.14, snap.speed * 0.025), 0.86, true, isMarsh);
+        }
+        this.swimStrokeIdx = swimIdx;
+      }
+
       if (snap.explorerLandImpact > 0.2 && this.prevLandImpact <= 0.2) {
-        this.playStep(snap.surface, 0.35 + snap.explorerLandImpact * 0.25, 0.78);
+        if (inWater) this.playWaterSplash(0.34 + snap.explorerLandImpact * 0.2, 0.78, true, isMarsh);
+        else this.playStep(snap.surface, 0.35 + snap.explorerLandImpact * 0.25, 0.78);
       }
       this.prevLandImpact = snap.explorerLandImpact;
 
@@ -63,10 +82,13 @@ export class ExplorerAudio {
       }
 
       if (this.windGain && this.windFilter) {
-        const rawWind = snap.flying ? Math.min(0.14, 0.02 + snap.speed * 0.0025) : Math.max(0, (snap.speed - 7.5) * 0.006);
+        const underwater = snap.waterKind !== 'none' && snap.camY < snap.waterSurfaceY;
+        const rawWind = underwater
+          ? 0.045
+          : snap.flying ? Math.min(0.14, 0.02 + snap.speed * 0.0025) : Math.max(0, (snap.speed - 7.5) * 0.006);
         const windLevel = this.enabled ? rawWind * this.volumeMul : 0;
         this.windGain.gain.setTargetAtTime(windLevel, now, 0.08);
-        this.windFilter.frequency.setTargetAtTime(280 + snap.speed * 18, now, 0.1);
+        this.windFilter.frequency.setTargetAtTime(underwater ? 145 : 280 + snap.speed * 18, now, 0.1);
       }
     } else if (this.windGain) {
       this.windGain.gain.setTargetAtTime(0, now, 0.08);
@@ -131,6 +153,42 @@ export class ExplorerAudio {
     oscGain.connect(this.ctx.destination);
     osc.start(now);
     osc.stop(now + 0.065);
+  }
+
+  private playWaterSplash(rawVol: number, pitchMul: number, isDeep: boolean, isMarsh: boolean): void {
+    if (!this.ctx || !this.noiseBuf || !this.enabled || this.volumeMul <= 0.01) return;
+    const volume = rawVol * this.volumeMul;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.playbackRate.value = pitchMul * (0.9 + Math.random() * 0.18);
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    const baseFreq = isMarsh ? 540 : 1120;
+    filter.frequency.setValueAtTime(baseFreq * pitchMul, now);
+    filter.frequency.exponentialRampToValueAtTime(isDeep ? 280 : 480, now + (isDeep ? 0.24 : 0.14));
+    filter.Q.value = isMarsh ? 1.8 : 0.9;
+    const gain = this.ctx.createGain();
+    const dur = isDeep ? 0.26 : 0.15;
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.exponentialRampToValueAtTime(volume, now + 0.014);
+    gain.gain.exponentialRampToValueAtTime(0.0005, now + dur);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    src.start(now, Math.random() * 0.4, dur + 0.02);
+
+    const osc = this.ctx.createOscillator();
+    const oscGain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime((isDeep ? 175 : 260) * pitchMul, now);
+    osc.frequency.exponentialRampToValueAtTime(isDeep ? 390 : 520, now + 0.075);
+    oscGain.gain.setValueAtTime(volume * 0.22, now);
+    oscGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.08);
+    osc.connect(oscGain);
+    oscGain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.085);
   }
 
   private buildNoiseBuffer(ctx: AudioContext): AudioBuffer {

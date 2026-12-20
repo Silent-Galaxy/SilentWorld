@@ -1,6 +1,8 @@
 import { clamp, damp, smoothstep } from '../../core/MathUtils.ts';
 import type { WorldSnapshot } from '../../model/world/WorldModel.ts';
 import type { SculptedExplorerRig } from './ExplorerSculptBuilder.ts';
+import { applyFallbackAfkGrooming } from './ExplorerAfkEffects.ts';
+import { applyFallbackSwimPose } from './ExplorerAirPosture.ts';
 
 interface LegPose {
   readonly hipX: number;
@@ -58,20 +60,22 @@ export function applyHumanProceduralGait(
   rig.head.rotation.x = damp(rig.head.rotation.x, headRelPitch * 0.65, 10, dt);
 
   if (snap.mountKind === 'horse') {
-    const lean = snap.horse.gait === 'gallop' ? -0.28 : -0.14;
+    const speedRatio = Math.min(1, Math.abs(snap.horse.speedMs) / 16);
+    const lean = -0.1 - speedRatio * 0.24;
+    const rollLean = -snap.horse.bankTilt * 0.7;
     rig.pelvis.position.set(0, 0.0, 0);
     rig.pelvis.rotation.set(0, 0, 0);
-    rig.torso.rotation.set(damp(rig.torso.rotation.x, lean, rate, dt), 0, 0);
-    rig.leftLeg.upper.rotation.set(damp(rig.leftLeg.upper.rotation.x, 0.68, rate, dt), 0, damp(rig.leftLeg.upper.rotation.z, -0.44, rate, dt));
-    rig.rightLeg.upper.rotation.set(damp(rig.rightLeg.upper.rotation.x, 0.68, rate, dt), 0, damp(rig.rightLeg.upper.rotation.z, 0.44, rate, dt));
-    rig.leftLeg.lower.rotation.x = damp(rig.leftLeg.lower.rotation.x, -0.95, rate, dt);
-    rig.rightLeg.lower.rotation.x = damp(rig.rightLeg.lower.rotation.x, -0.95, rate, dt);
-    rig.leftLeg.end.rotation.x = damp(rig.leftLeg.end.rotation.x, 0.16, rate, dt);
-    rig.rightLeg.end.rotation.x = damp(rig.rightLeg.end.rotation.x, 0.16, rate, dt);
-    rig.leftArm.upper.rotation.set(damp(rig.leftArm.upper.rotation.x, 0.46, rate, dt), 0, damp(rig.leftArm.upper.rotation.z, 0.08, rate, dt));
-    rig.rightArm.upper.rotation.set(damp(rig.rightArm.upper.rotation.x, 0.46, rate, dt), 0, damp(rig.rightArm.upper.rotation.z, -0.08, rate, dt));
-    rig.leftArm.lower.rotation.x = damp(rig.leftArm.lower.rotation.x, 0.72, rate, dt);
-    rig.rightArm.lower.rotation.x = damp(rig.rightArm.lower.rotation.x, 0.72, rate, dt);
+    rig.torso.rotation.set(damp(rig.torso.rotation.x, lean, rate, dt), 0, damp(rig.torso.rotation.z, rollLean, rate, dt));
+    rig.leftLeg.upper.rotation.set(damp(rig.leftLeg.upper.rotation.x, 0.62, rate, dt), 0, damp(rig.leftLeg.upper.rotation.z, -0.56, rate, dt));
+    rig.rightLeg.upper.rotation.set(damp(rig.rightLeg.upper.rotation.x, 0.62, rate, dt), 0, damp(rig.rightLeg.upper.rotation.z, 0.56, rate, dt));
+    rig.leftLeg.lower.rotation.x = damp(rig.leftLeg.lower.rotation.x, -1.04, rate, dt);
+    rig.rightLeg.lower.rotation.x = damp(rig.rightLeg.lower.rotation.x, -1.04, rate, dt);
+    rig.leftLeg.end.rotation.x = damp(rig.leftLeg.end.rotation.x, 0.14, rate, dt);
+    rig.rightLeg.end.rotation.x = damp(rig.rightLeg.end.rotation.x, 0.14, rate, dt);
+    rig.leftArm.upper.rotation.set(damp(rig.leftArm.upper.rotation.x, 0.28, rate, dt), 0, damp(rig.leftArm.upper.rotation.z, -0.04, rate, dt));
+    rig.rightArm.upper.rotation.set(damp(rig.rightArm.upper.rotation.x, 0.28, rate, dt), 0, damp(rig.rightArm.upper.rotation.z, 0.04, rate, dt));
+    rig.leftArm.lower.rotation.x = damp(rig.leftArm.lower.rotation.x, 0.92, rate, dt);
+    rig.rightArm.lower.rotation.x = damp(rig.rightArm.lower.rotation.x, 0.92, rate, dt);
     return;
   }
 
@@ -93,12 +97,16 @@ export function applyHumanProceduralGait(
     return;
   }
 
+  if (snap.explorerPosture === 'swim') {
+    applyFallbackSwimPose(rig, snap.speed, snap.explorerStridePhase, snap.thirdPerson, dt);
+    return;
+  }
   if (snap.flying || !snap.explorerGrounded) {
     const tuck = snap.explorerDoubleJump;
     const fallMix = snap.flying ? 0 : clamp((-snap.explorerVy - 2.5) / 9, 0, 1);
     const flail = Math.sin(idleClock * 8.5) * 0.25 * fallMix;
     const legKick = Math.sin(idleClock * 7.0) * 0.24 * fallMix;
-    const airX = snap.flying ? -0.22 : -0.1 - tuck * 0.42 - fallMix * 0.22;
+    const airX = !snap.thirdPerson && snap.mountKind === 'foot' ? 0 : snap.flying ? -0.22 : -0.1 - tuck * 0.42 - fallMix * 0.22;
     rig.pelvis.position.set(damp(rig.pelvis.position.x, 0, rate, dt), damp(rig.pelvis.position.y, 0.91 - tuck * 0.12, rate, dt), 0);
     rig.pelvis.rotation.set(0, 0, 0);
     rig.torso.rotation.set(damp(rig.torso.rotation.x, airX, rate, dt), 0, 0);
@@ -146,34 +154,42 @@ export function applyHumanProceduralGait(
   const elbowR = 0.24 + sprintMix * 0.58 + Math.max(0, Math.sin(p - 0.42)) * (0.28 + sprintMix * 0.25);
 
   const breath = Math.sin(idleClock * 2.1);
-  const shift = Math.sin(idleClock * 0.7) * 0.014;
-  const crouchDrop = crouchW * 0.26;
+  const crouchDrop = crouchW * (0.31 - moveBlend * 0.06);
   const idlePelvisY = 0.895 + breath * 0.005 - landBend * 0.2 - crouchDrop;
   const walkPelvisY = 0.89 + (Math.cos(p * 2) * 0.022 + 0.012) * (1 + sprintMix * 0.45) - landBend * 0.16 - crouchDrop;
 
-  const pelvisX = (-Math.sin(p) * 0.032) * moveBlend + shift * (1 - moveBlend);
+  const pelvisX = (-Math.sin(p) * 0.032) * moveBlend;
   const pelvisYaw = Math.sin(p) * (0.09 + sprintMix * 0.06) * moveBlend;
   const pelvisRoll = Math.cos(p) * (0.045 + sprintMix * 0.025) * moveBlend;
-  const torsoPitch = (-0.04 - sprintMix * 0.2 - uphillLift * 0.28) * moveBlend + breath * 0.012 * (1 - moveBlend) - landBend * 0.2 - crouchW * 0.34;
+  const torsoPitch = (-0.04 - sprintMix * 0.2 - uphillLift * 0.28) * moveBlend + breath * 0.012 * (1 - moveBlend) - landBend * 0.2 - crouchW * 0.32;
   const torsoYaw = -Math.sin(p) * (0.14 + sprintMix * 0.1) * moveBlend;
 
   rig.pelvis.position.set(damp(rig.pelvis.position.x, pelvisX, rate, dt), damp(rig.pelvis.position.y, idlePelvisY + (walkPelvisY - idlePelvisY) * moveBlend, rate, dt), 0);
   rig.pelvis.rotation.set(damp(rig.pelvis.rotation.x, 0, rate, dt), damp(rig.pelvis.rotation.y, pelvisYaw, rate, dt), damp(rig.pelvis.rotation.z, pelvisRoll, rate, dt));
   rig.torso.rotation.set(damp(rig.torso.rotation.x, torsoPitch, rate, dt), damp(rig.torso.rotation.y, torsoYaw, rate, dt), 0);
 
-  const idleHip = landBend * 0.48 + crouchW * 0.62;
-  const idleKnee = -0.04 - landBend * 0.9 - crouchW * 1.18;
-  const idleFoot = -(idleHip + idleKnee);
+  const crouchHip = crouchW * (0.98 - moveBlend * 0.14);
+  const crouchKnee = -crouchW * (1.84 - moveBlend * 0.24);
+  const baseHip = landBend * 0.48 + crouchHip;
+  const baseKnee = -0.04 - landBend * 0.9 + crouchKnee;
+  const hipL = baseHip + legL.hipX * (1 - crouchW * 0.3) * moveBlend;
+  const hipR = baseHip + legR.hipX * (1 - crouchW * 0.3) * moveBlend;
+  const kneeL = Math.min(-0.04, baseKnee + legL.kneeX * (1 - crouchW * 0.45) * moveBlend);
+  const kneeR = Math.min(-0.04, baseKnee + legR.kneeX * (1 - crouchW * 0.45) * moveBlend);
+  const footL = -(hipL + kneeL) * crouchW + (-(baseHip + baseKnee) + (legL.footX + (baseHip + baseKnee)) * moveBlend) * (1 - crouchW);
+  const footR = -(hipR + kneeR) * crouchW + (-(baseHip + baseKnee) + (legR.footX + (baseHip + baseKnee)) * moveBlend) * (1 - crouchW);
 
-  rig.leftLeg.upper.rotation.set(damp(rig.leftLeg.upper.rotation.x, idleHip + (legL.hipX - idleHip) * moveBlend, rate, dt), 0, damp(rig.leftLeg.upper.rotation.z, -0.025, rate, dt));
-  rig.rightLeg.upper.rotation.set(damp(rig.rightLeg.upper.rotation.x, idleHip + (legR.hipX - idleHip) * moveBlend, rate, dt), 0, damp(rig.rightLeg.upper.rotation.z, 0.025, rate, dt));
-  rig.leftLeg.lower.rotation.x = damp(rig.leftLeg.lower.rotation.x, idleKnee + (legL.kneeX - idleKnee) * moveBlend, rate, dt);
-  rig.rightLeg.lower.rotation.x = damp(rig.rightLeg.lower.rotation.x, idleKnee + (legR.kneeX - idleKnee) * moveBlend, rate, dt);
-  rig.leftLeg.end.rotation.x = damp(rig.leftLeg.end.rotation.x, idleFoot + (legL.footX - idleFoot) * moveBlend, rate, dt);
-  rig.rightLeg.end.rotation.x = damp(rig.rightLeg.end.rotation.x, idleFoot + (legR.footX - idleFoot) * moveBlend, rate, dt);
+  rig.leftLeg.upper.rotation.set(damp(rig.leftLeg.upper.rotation.x, hipL, rate, dt), 0, damp(rig.leftLeg.upper.rotation.z, -0.025 - crouchW * 0.04, rate, dt));
+  rig.rightLeg.upper.rotation.set(damp(rig.rightLeg.upper.rotation.x, hipR, rate, dt), 0, damp(rig.rightLeg.upper.rotation.z, 0.025 + crouchW * 0.04, rate, dt));
+  rig.leftLeg.lower.rotation.x = damp(rig.leftLeg.lower.rotation.x, kneeL, rate, dt);
+  rig.rightLeg.lower.rotation.x = damp(rig.rightLeg.lower.rotation.x, kneeR, rate, dt);
+  rig.leftLeg.end.rotation.x = damp(rig.leftLeg.end.rotation.x, footL, rate, dt);
+  rig.rightLeg.end.rotation.x = damp(rig.rightLeg.end.rotation.x, footR, rate, dt);
 
-  rig.leftArm.upper.rotation.set(damp(rig.leftArm.upper.rotation.x, armL * moveBlend, rate, dt), 0, damp(rig.leftArm.upper.rotation.z, -0.075 - sprintMix * 0.04, rate, dt));
-  rig.rightArm.upper.rotation.set(damp(rig.rightArm.upper.rotation.x, armR * moveBlend, rate, dt), 0, damp(rig.rightArm.upper.rotation.z, 0.075 + sprintMix * 0.04, rate, dt));
-  rig.leftArm.lower.rotation.x = damp(rig.leftArm.lower.rotation.x, 0.2 + (elbowL - 0.2) * moveBlend, rate, dt);
-  rig.rightArm.lower.rotation.x = damp(rig.rightArm.lower.rotation.x, 0.2 + (elbowR - 0.2) * moveBlend, rate, dt);
+  const armCrouch = crouchW * (0.32 - moveBlend * 0.14);
+  rig.leftArm.upper.rotation.set(damp(rig.leftArm.upper.rotation.x, armCrouch + armL * moveBlend * (1 - crouchW * 0.35), rate, dt), 0, damp(rig.leftArm.upper.rotation.z, -0.075 - sprintMix * 0.04 - crouchW * 0.14, rate, dt));
+  rig.rightArm.upper.rotation.set(damp(rig.rightArm.upper.rotation.x, armCrouch + armR * moveBlend * (1 - crouchW * 0.35), rate, dt), 0, damp(rig.rightArm.upper.rotation.z, 0.075 + sprintMix * 0.04 + crouchW * 0.14, rate, dt));
+  rig.leftArm.lower.rotation.x = damp(rig.leftArm.lower.rotation.x, 0.2 + crouchW * 0.35 + (elbowL - 0.2) * moveBlend, rate, dt);
+  rig.rightArm.lower.rotation.x = damp(rig.rightArm.lower.rotation.x, 0.2 + crouchW * 0.35 + (elbowR - 0.2) * moveBlend, rate, dt);
+  if (snap.explorerAfkTime > 4.0) applyFallbackAfkGrooming(rig, snap.explorerAfkTime);
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { TexturePack } from './TextureLibrary.ts';
 
 export interface HumanLimbRig {
   readonly upper: THREE.Group;
@@ -95,26 +96,42 @@ function createLeg(
   return { upper, lower, end };
 }
 
-export function buildSculptedExplorer(trackMat: MatTracker, trackGeo: GeoTracker): SculptedExplorerRig {
-  // glTF 2.0 + Disney Principled PBR: dielectrics metalness=0, calibrated roughness, cloth/skin sheen.
+export function buildSculptedExplorer(
+  trackMat: MatTracker,
+  trackGeo: GeoTracker,
+  textures?: TexturePack
+): SculptedExplorerRig {
+  // glTF 2.0 + Disney Principled PBR: dielectrics metalness=0, calibrated roughness, cloth/skin sheen + micro-maps.
+  const clothMap = textures?.fleece.diff ?? textures?.clothWeave.diff;
+  const clothNor = textures?.fleece.nor ?? textures?.clothWeave.nor;
+  const clothScale = new THREE.Vector2(0.45, 0.45);
   const jacketMat = trackMat(new THREE.MeshPhysicalMaterial({
-    color: 0x2d4b66, roughness: 0.88, metalness: 0.0, sheen: 0.45, sheenRoughness: 0.85, sheenColor: new THREE.Color(0x6b8dab)
+    color: 0x3b5c7a, map: clothMap, normalMap: clothNor, normalScale: clothScale,
+    roughness: 0.88, metalness: 0.0, sheen: 0.45, sheenRoughness: 0.85, sheenColor: new THREE.Color(0x6b8dab)
   }));
   const shirtMat = trackMat(new THREE.MeshPhysicalMaterial({
-    color: 0xd4cfc4, roughness: 0.9, metalness: 0.0, sheen: 0.35, sheenRoughness: 0.9
+    color: 0xd4cfc4, map: textures?.clothWeave.diff, normalMap: textures?.clothWeave.nor, normalScale: clothScale,
+    roughness: 0.9, metalness: 0.0, sheen: 0.35, sheenRoughness: 0.9
   }));
   const pantsMat = trackMat(new THREE.MeshPhysicalMaterial({
-    color: 0x2b313b, roughness: 0.92, metalness: 0.0, sheen: 0.25, sheenRoughness: 0.9
+    color: 0x3f4c5e, map: textures?.denim.diff ?? clothMap, normalMap: textures?.denim.nor ?? clothNor, normalScale: clothScale,
+    roughness: 0.9, metalness: 0.0, sheen: 0.25, sheenRoughness: 0.9
   }));
   const skinMat = trackMat(new THREE.MeshPhysicalMaterial({
-    color: 0xd29978, roughness: 0.58, metalness: 0.0, sheen: 0.22, sheenRoughness: 0.72, sheenColor: new THREE.Color(0xffb48e)
+    color: 0xd29978, normalMap: textures?.skinNor, normalScale: new THREE.Vector2(0.28, 0.28),
+    roughness: 0.56, metalness: 0.0, sheen: 0.24, sheenRoughness: 0.7, sheenColor: new THREE.Color(0xffb48e)
   }));
   const hairMat = trackMat(new THREE.MeshPhysicalMaterial({
-    color: 0x241b15, roughness: 0.78, metalness: 0.0, sheen: 0.2, sheenRoughness: 0.65
+    color: 0x241b15, normalMap: textures?.furNor, normalScale: new THREE.Vector2(0.35, 0.35),
+    roughness: 0.78, metalness: 0.0, sheen: 0.22, sheenRoughness: 0.65
   }));
-  const bootMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x35251b, roughness: 0.48, metalness: 0.0 }));
+  const bootMat = trackMat(new THREE.MeshStandardMaterial({
+    color: 0x5c3c28, map: textures?.leather.diff, normalMap: textures?.leather.nor,
+    normalScale: new THREE.Vector2(0.45, 0.45), roughness: 0.52, metalness: 0.0
+  }));
   const packMat = trackMat(new THREE.MeshPhysicalMaterial({
-    color: 0x6b4e35, roughness: 0.88, metalness: 0.0, sheen: 0.3, sheenRoughness: 0.9
+    color: 0x7c5a3c, map: textures?.denim.diff ?? clothMap, normalMap: textures?.denim.nor ?? clothNor, normalScale: clothScale,
+    roughness: 0.88, metalness: 0.0, sheen: 0.3, sheenRoughness: 0.9
   }));
   const buckleMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xb8bec7, roughness: 0.28, metalness: 0.92 }));
 

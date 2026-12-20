@@ -1,6 +1,48 @@
 import * as THREE from 'three';
 
-import { FRAG_IBL, FRAG_SKY, VERT_IBL, VERT_SKY } from './SkyDomeGlsl.ts';
+import { FRAG_SKY } from './SkyDomeGlsl.ts';
+
+const VERT_SKY = `
+varying vec3 vLocalPos;
+void main() {
+  vLocalPos = position;
+  vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  gl_Position = clip.xyww;
+}`;
+
+const VERT_IBL = `
+varying vec3 vLocalPos;
+void main() {
+  vLocalPos = position;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+
+const FRAG_IBL = `
+uniform vec3 uSunDir;
+uniform vec3 uZenithColor;
+uniform vec3 uMidSkyColor;
+uniform vec3 uHorizonColor;
+uniform vec3 uSunColor;
+uniform float uRayleigh;
+uniform float uMieCoeff;
+uniform float uSunsetGlow;
+varying vec3 vLocalPos;
+void main() {
+  vec3 dir = normalize(vLocalPos);
+  float elev = clamp(dir.y, -0.3, 1.0);
+  float h = max(elev, 0.0);
+  vec3 sDir = normalize(uSunDir);
+  float sunDot = max(dot(dir, sDir), 0.0);
+  float airMass = clamp(1.0 / (h + 0.14), 1.0, 7.5);
+  float rayleighGlow = clamp((airMass - 1.0) * 0.16 * uRayleigh, 0.0, 1.0);
+  vec3 col = mix(uHorizonColor, uMidSkyColor, smoothstep(0.0, 0.28, h));
+  col = mix(col, uZenithColor, smoothstep(0.16, 0.88, h));
+  col = mix(col, uHorizonColor * (0.94 + 0.24 * sunDot), rayleighGlow * 0.62);
+  col += uSunColor * (1.0 - h) * (1.0 - h) * (1.0 - h) * (0.1 + 0.34 * uSunsetGlow) * sunDot;
+  col = mix(col, uHorizonColor * 0.72, smoothstep(0.0, -0.18, elev));
+  col += uSunColor * uMieCoeff * 8.0 * smoothstep(-0.14, 0.06, sDir.y) * (0.3 + 0.7 * sunDot);
+  gl_FragColor = vec4(col, 1.0);
+}`;
 
 export interface SkyDomeHandle {
   readonly mesh: THREE.Mesh;
@@ -21,7 +63,10 @@ export interface SkyDomeHandle {
     readonly uMoonIntensity: { value: number };
     readonly uSpaceBlend: { value: number };
     readonly uTime: { value: number };
+    readonly uSimpleClouds: { value: number };
     readonly uCloudTex: { value: THREE.Texture };
+    readonly uUnderwater: { value: number };
+    readonly uUnderwaterTint: { value: THREE.Color };
   };
   dispose(): void;
 }
@@ -44,7 +89,10 @@ export function createSkyDome(radius: number, cloudTex: THREE.Texture, isIbl = f
     uMoonIntensity: { value: 0.0 },
     uSpaceBlend: { value: 0.0 },
     uTime: { value: 0.0 },
+    uSimpleClouds: { value: 0.0 },
     uCloudTex: { value: cloudTex }
+    , uUnderwater: { value: 0.0 },
+    uUnderwaterTint: { value: new THREE.Color(0x046ba6) }
   };
 
   const geo = new THREE.SphereGeometry(radius, isIbl ? 16 : 28, isIbl ? 12 : 18);

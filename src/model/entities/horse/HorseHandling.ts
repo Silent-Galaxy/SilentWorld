@@ -1,4 +1,5 @@
 export type HorseGait = 'idle' | 'walk' | 'trot' | 'gallop' | 'reverse';
+export type HorseCarrotStage = 'none' | 'seeking' | 'biting' | 'chewing';
 
 export interface HorseInput {
   readonly forward: number;
@@ -9,6 +10,8 @@ export interface HorseInput {
 
 export interface HorseSnapshot {
   readonly id: string;
+  readonly variant: string;
+  readonly seed: number;
   readonly nameFa: string;
   readonly nameEn: string;
   readonly x: number;
@@ -24,6 +27,19 @@ export interface HorseSnapshot {
   readonly grounded: boolean;
   readonly stamina: number;
   readonly occupied: boolean;
+  readonly rearTimer: number;
+  readonly rearCounter: number;
+  readonly eating: boolean;
+  readonly postEatSnort: boolean;
+  readonly carrotStage: HorseCarrotStage;
+  readonly carrotBiteProgress: number;
+  readonly urinating: boolean;
+  readonly grazing: boolean;
+  readonly poopCounter: number;
+  readonly pooping: boolean;
+  readonly petLookX: number | null;
+  readonly petLookZ: number | null;
+  readonly sheltered?: boolean;
 }
 
 export interface HorseHandlingConfig {
@@ -51,10 +67,10 @@ export const DEFAULT_HORSE_HANDLING: HorseHandlingConfig = {
   accelMs2: 14.5,
   brakeDecelMs2: 24.0,
   coastDecelMs2: 10.5,
-  turnRateIdle: 2.85,
-  turnRateGallop: 1.5,
+  turnRateIdle: 1.78,
+  turnRateGallop: 1.28,
   jumpSpeedMs: 5.5,
-  maxBankRad: 0.24,
+  maxBankRad: 0.16,
   staminaDrainPerSec: 7.5,
   staminaRegenIdle: 24.0,
   staminaRegenMoving: 12.0
@@ -112,6 +128,7 @@ export function stepHorseMotion(
 
   const turnScale = grounded ? 1.0 : 0.45;
   s.yaw -= input.steer * computeHorseTurnRate(Math.abs(s.forwardSpeed), cfg) * turnScale * dt;
-  const targetBank = input.steer * Math.min(1, Math.abs(s.forwardSpeed) / cfg.trotSpeedMs) * cfg.maxBankRad;
-  s.bankTilt += (targetBank - s.bankTilt) * Math.min(1, dt * 8.5);
+  const speedBank = Math.max(0, Math.min(1, (Math.abs(s.forwardSpeed) - 1.5) / Math.max(1, cfg.trotSpeedMs * 0.85)));
+  const targetBank = input.steer * speedBank * cfg.maxBankRad;
+  s.bankTilt += (targetBank - s.bankTilt) * Math.min(1, dt * 10.0);
 }

@@ -44,10 +44,15 @@ export async function runGameBootSequence(
     overlay.setProgress(pct, 'models', t.loadingStageModels, `${done}/${total}${key ? ` · ${key}` : ''}`);
   });
 
-  overlay.setProgress(84, 'shaders', t.loadingStageShaders, 'Rigs & Zoo');
+  overlay.setProgress(78, 'models', t.loadingStageModels, 'Character & Horses');
   const initialSnap = world.getSnapshot();
   sceneMgr.render(initialSnap, 0.016);
-  await Promise.all([sceneMgr.whenEntitiesReady(), sceneMgr.prewarmZoo(-41, 63, 12, 2400)]);
+  await sceneMgr.whenMountEntitiesReady();
+  overlay.setProgress(82, 'models', t.loadingStageModels, 'NPCs & Ranch');
+  await sceneMgr.whenAmbientEntitiesReady();
+  overlay.setProgress(84, 'models', t.loadingStageModels, 'Zoo Aviary & Habitat');
+  await sceneMgr.prewarmZoo(-41, 63, 12, 5000);
+  overlay.setProgress(86, 'shaders', t.loadingStageShaders, 'GPU Textures & Shaders');
   await sceneMgr.warmupShaders(world.getSnapshot(), (pct, detail) => {
     overlay.setProgress(pct, 'shaders', t.loadingStageShaders, detail);
   });

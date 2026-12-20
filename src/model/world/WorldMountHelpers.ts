@@ -10,13 +10,13 @@ import type { WorldCameraRig } from './WorldCameraRig.ts';
 
 export type NearbyMountResult =
   | { readonly kind: 'heli'; readonly label: MountLabel }
-  | { readonly kind: 'horse'; readonly label: MountLabel }
+  | { readonly kind: 'horse'; readonly horse: HorseModel; readonly label: MountLabel }
   | { readonly kind: 'car'; readonly car: VehicleModel; readonly label: MountLabel };
 
 export function findNearestMount(
   vehicles: readonly VehicleModel[],
   heli: HelicopterModel,
-  horse: HorseModel,
+  horses: readonly HorseModel[],
   px: number,
   pz: number
 ): NearbyMountResult | null {
@@ -26,10 +26,21 @@ export function findNearestMount(
       label: { fa: 'هلیکوپتر ارتش (هما ۲۱۴)', en: 'Army Homa-214 Chopper' }
     };
   }
-  if (Math.hypot(horse.x - px, horse.z - pz) < 4.5) {
+  let bestHorse: HorseModel | null = null;
+  let bestHorseDist = 4.5;
+  for (const h of horses) {
+    if (h.sheltered) continue;
+    const d = Math.hypot(h.x - px, h.z - pz);
+    if (d < bestHorseDist) {
+      bestHorseDist = d;
+      bestHorse = h;
+    }
+  }
+  if (bestHorse) {
     return {
       kind: 'horse',
-      label: { fa: horse.nameFa, en: horse.nameEn }
+      horse: bestHorse,
+      label: { fa: bestHorse.nameFa, en: bestHorse.nameEn }
     };
   }
   for (const v of vehicles) {
@@ -48,7 +59,7 @@ export function findNearestMount(
 export interface MountStateRefs {
   activeCarId: string | null;
   inHeli: boolean;
-  inHorse: boolean;
+  activeHorseId: string | null;
 }
 
 function findSafeExitSpot(
@@ -74,7 +85,7 @@ export function togglePlayerMount(
   state: MountStateRefs,
   vehicles: readonly VehicleModel[],
   heli: HelicopterModel,
-  horse: HorseModel,
+  horses: readonly HorseModel[],
   explorer: ExplorerModel,
   cameraRig: WorldCameraRig,
   env?: ExplorerObstacleEnv
@@ -123,29 +134,32 @@ export function togglePlayerMount(
     cameraRig.onExitMount();
     return;
   }
-  if (state.inHorse) {
-    horse.occupied = false;
-    state.inHorse = false;
-    const cos = Math.cos(horse.yaw);
-    const sin = Math.sin(horse.yaw);
-    const spot = findSafeExitSpot([
-      [horse.x + cos * 1.35, horse.z - sin * 1.35, normAngle(-horse.yaw - Math.PI * 0.5)],
-      [horse.x - cos * 1.35, horse.z + sin * 1.35, normAngle(-horse.yaw + Math.PI * 0.5)]
-    ], env);
-    explorer.setPosition(spot.x, spot.y, spot.z, 0, 0, spot.yaw);
+  if (state.activeHorseId) {
+    const horse = horses.find((h) => h.id === state.activeHorseId);
+    state.activeHorseId = null;
+    if (horse) {
+      horse.occupied = false;
+      const cos = Math.cos(horse.yaw);
+      const sin = Math.sin(horse.yaw);
+      const spot = findSafeExitSpot([
+        [horse.x + cos * 1.35, horse.z - sin * 1.35, normAngle(-horse.yaw - Math.PI * 0.5)],
+        [horse.x - cos * 1.35, horse.z + sin * 1.35, normAngle(-horse.yaw + Math.PI * 0.5)]
+      ], env);
+      explorer.setPosition(spot.x, spot.y, spot.z, 0, 0, spot.yaw);
+    }
     cameraRig.onExitMount();
     return;
   }
 
-  const hit = findNearestMount(vehicles, heli, horse, explorer.state.x, explorer.state.z);
+  const hit = findNearestMount(vehicles, heli, horses, explorer.state.x, explorer.state.z);
   if (!hit) return;
   if (hit.kind === 'heli') {
     state.inHeli = true;
     heli.occupied = true;
     cameraRig.onEnterMount(-0.22);
   } else if (hit.kind === 'horse') {
-    state.inHorse = true;
-    horse.occupied = true;
+    state.activeHorseId = hit.horse.id;
+    hit.horse.occupied = true;
     cameraRig.onEnterMount(-0.18);
   } else {
     state.activeCarId = hit.car.id;

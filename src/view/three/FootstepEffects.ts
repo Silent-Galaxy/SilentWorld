@@ -37,6 +37,8 @@ export class FootstepEffects {
   private prevLandImpact = 0;
   private prevDoubleJump = 0;
   private slideAccum = 0;
+  private prevWaterDepth = 0;
+  private swimSplashAccum = 0;
 
   private readonly mat4 = new THREE.Matrix4();
   private readonly pos = new THREE.Vector3();
@@ -65,18 +67,42 @@ export class FootstepEffects {
 
   public update(snap: WorldSnapshot, dt: number): void {
     if (snap.mountKind === 'foot') {
+      const inWater = snap.waterDepth > 0.12 && snap.waterKind !== 'none';
+      const splashColor = snap.waterKind === 'marsh' ? 0x7c8f5e : 0xcdf3ff;
+      if (snap.waterDepth > 0.28 && this.prevWaterDepth <= 0.28) {
+        this.spawnWaterSplash(snap.x, snap.waterSurfaceY + 0.04, snap.z, 14, splashColor, 1.45, false);
+      }
+      this.prevWaterDepth = snap.waterDepth;
+
       const stepIdx = Math.floor(snap.explorerStridePhase / Math.PI);
       if (snap.explorerGrounded && snap.speed > 0.75 && stepIdx !== this.lastStepIdx) {
         const side = stepIdx % 2 === 0 ? -0.14 : 0.14;
         const fx = snap.x + Math.cos(snap.explorerYaw) * side;
         const fz = snap.z - Math.sin(snap.explorerYaw) * side;
-        const count = snap.surface === 'mud' || snap.surface === 'sand' ? 4 : snap.surface === 'grass' ? 3 : 2;
-        this.spawnBurst(fx, snap.y + 0.04, fz, count, snap.surface, 0.7 + Math.min(0.6, snap.speed * 0.05));
+        if (inWater) {
+          this.spawnWaterSplash(fx, snap.waterSurfaceY + 0.03, fz, 5, splashColor, 0.72 + Math.min(0.5, snap.speed * 0.08), false);
+        } else {
+          const count = snap.surface === 'mud' || snap.surface === 'sand' ? 4 : snap.surface === 'grass' ? 3 : 2;
+          this.spawnBurst(fx, snap.y + 0.04, fz, count, snap.surface, 0.7 + Math.min(0.6, snap.speed * 0.05));
+        }
       }
       this.lastStepIdx = stepIdx;
 
+      if (snap.explorerPosture === 'swim') {
+        this.swimSplashAccum += dt * (snap.speed > 0.4 ? 1.8 : 0.65);
+        if (this.swimSplashAccum >= 0.28) {
+          this.swimSplashAccum = 0;
+          const submerged = snap.camY < snap.waterSurfaceY || snap.waterDepth > 1.45;
+          const sy = submerged ? snap.y + 1.4 : snap.waterSurfaceY + 0.03;
+          this.spawnWaterSplash(snap.x, sy, snap.z, submerged ? 3 : 5, submerged ? 0xe0f8ff : splashColor, submerged ? 0.45 : 0.85, submerged);
+        }
+      } else {
+        this.swimSplashAccum = 0;
+      }
+
       if (snap.explorerLandImpact > 0.22 && this.prevLandImpact <= 0.22) {
-        this.spawnBurst(snap.x, snap.y + 0.05, snap.z, 8, snap.surface, 1.15 + snap.explorerLandImpact * 0.6);
+        if (inWater) this.spawnWaterSplash(snap.x, snap.waterSurfaceY + 0.05, snap.z, 12, splashColor, 1.3 + snap.explorerLandImpact * 0.5, false);
+        else this.spawnBurst(snap.x, snap.y + 0.05, snap.z, 8, snap.surface, 1.15 + snap.explorerLandImpact * 0.6);
       }
       this.prevLandImpact = snap.explorerLandImpact;
 
@@ -109,7 +135,7 @@ export class FootstepEffects {
         this.mesh.setMatrixAt(i, this.mat4);
         continue;
       }
-      p.vy -= 4.2 * dt;
+      p.vy += (p.life > 0.6 ? 1.8 : -4.2) * dt;
       p.vx *= Math.max(0, 1 - dt * 3.5);
       p.vz *= Math.max(0, 1 - dt * 3.5);
       p.x += p.vx * dt;
@@ -149,6 +175,28 @@ export class FootstepEffects {
       p.life = isMud ? 0.32 + Math.random() * 0.15 : 0.38 + Math.random() * 0.22;
       p.size = (isMud ? 0.55 : 0.85) + Math.random() * 0.55;
       this.color.setHex(colHex).offsetHSL(0, 0, (Math.random() - 0.5) * 0.08);
+      this.mesh.setColorAt(idx, this.color);
+    }
+  }
+
+  private spawnWaterSplash(x: number, y: number, z: number, count: number, hexColor: number, power: number, isBubble: boolean): void {
+    for (let k = 0; k < count; k++) {
+      const idx = this.cursor;
+      this.cursor = (this.cursor + 1) % MAX_PUFFS;
+      const p = this.puffs[idx];
+      const ang = Math.random() * Math.PI * 2;
+      const spd = (isBubble ? 0.25 + Math.random() * 0.45 : 0.65 + Math.random() * 1.45) * power;
+      p.active = true;
+      p.x = x + Math.cos(ang) * 0.22;
+      p.y = y;
+      p.z = z + Math.sin(ang) * 0.22;
+      p.vx = Math.cos(ang) * spd;
+      p.vy = isBubble ? 0.65 + Math.random() * 0.55 : (0.95 + Math.random() * 1.25) * power;
+      p.vz = Math.sin(ang) * spd;
+      p.age = 0;
+      p.life = isBubble ? 0.68 + Math.random() * 0.22 : 0.36 + Math.random() * 0.16;
+      p.size = (isBubble ? 0.38 : 0.62) + Math.random() * 0.42;
+      this.color.setHex(hexColor).offsetHSL(0, 0, (Math.random() - 0.5) * 0.06);
       this.mesh.setColorAt(idx, this.color);
     }
   }

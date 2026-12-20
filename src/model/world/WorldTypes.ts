@@ -7,6 +7,7 @@ import type { SurfaceType, TimeOfDay } from './WorldConfig.ts';
 import type { SavedAnimalSpawn } from './CustomSpawnStore.ts';
 import type { NpcCarSnapshot, NpcPersonSnapshot } from './TrafficAndNpcModel.ts';
 import type { PlayerSkinId } from './data/WardrobeConfig.ts';
+import type { WaterKind } from './WaterZones.ts';
 
 export type MountKind = 'foot' | 'car' | 'heli' | 'horse';
 
@@ -19,6 +20,63 @@ export type WorldEvents = {
 export interface MountLabel {
   readonly fa: string;
   readonly en: string;
+}
+export interface HorseWasteSpotSnapshot {
+  readonly id: number;
+  readonly kind: 'manure' | 'urine';
+  readonly horseId: string;
+  readonly seq: number;
+  readonly x: number;
+  readonly z: number;
+  readonly cleanProgress: number;
+}
+export interface BroomPropSnapshot {
+  readonly x: number;
+  readonly z: number;
+  readonly holderNpcId: string | null;
+  readonly active: boolean;
+}
+export interface RanchAnimalSnapshot {
+  readonly id: string;
+  readonly kind: 'horse' | 'goat' | 'sheep' | 'dog' | 'cat' | 'chicken';
+  readonly variant: string;
+  readonly sex: 'male' | 'female';
+  readonly age: 'adult' | 'juvenile';
+  readonly seed: number;
+  readonly radius: number;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly yaw: number;
+  readonly speed: number;
+  readonly action: string;
+  readonly lookX: number | null;
+  readonly lookZ: number | null;
+  readonly sheltered?: boolean;
+}
+export interface ZooAnimalSnapshot {
+  readonly id: string;
+  readonly enclosureId: string;
+  readonly kind: string;
+  readonly role: 'mammal' | 'reptile' | 'swimmer' | 'amphibian' | 'aviary_bird';
+  readonly variant?: string;
+  readonly sex: 'male' | 'female';
+  readonly age: 'adult' | 'juvenile';
+  readonly seed: number;
+  readonly radius: number;
+  readonly sizeOverride?: number;
+  readonly shapeOverride?: { readonly length?: number; readonly girth?: number; readonly head?: number; readonly tail?: number };
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly yaw: number;
+  readonly climb: number;
+  readonly speed: number;
+  readonly action: string;
+  readonly lookX: number | null;
+  readonly lookY: number | null;
+  readonly lookZ: number | null;
+  readonly sheltered?: boolean;
 }
 
 export interface WorldSnapshot {
@@ -48,6 +106,10 @@ export interface WorldSnapshot {
   readonly explorerSlide: number;
   readonly explorerDoubleJump: number;
   readonly explorerVy: number;
+  readonly explorerAfkTime: number;
+  readonly waterDepth: number;
+  readonly waterKind: WaterKind;
+  readonly waterSurfaceY: number;
   readonly timeOfDay: TimeOfDay;
   readonly timeHours: number;
   readonly mountKind: MountKind;
@@ -56,10 +118,27 @@ export interface WorldSnapshot {
   readonly nearbyMountLabel: MountLabel | null;
   readonly playerSkinId: PlayerSkinId;
   readonly nearWardrobe: boolean;
+  readonly nearFeedHorse: boolean;
   readonly vehicles: readonly VehicleSnapshot[];
   readonly heli: HelicopterSnapshot;
   readonly horse: HorseSnapshot;
+  readonly horses: readonly HorseSnapshot[];
+  readonly carrot: {
+    readonly stage: 'offering' | 'biting' | 'chewing';
+    readonly horseId: string | null;
+    readonly feederNpcId?: string | null;
+    readonly handX: number;
+    readonly handY: number;
+    readonly handZ: number;
+    readonly offerWeight: number;
+    readonly biteProgress: number;
+  } | null;
+  readonly carrotTossPulse: number;
   readonly npcCars: readonly NpcCarSnapshot[];
   readonly npcHumans: readonly NpcPersonSnapshot[];
   readonly customAnimals: readonly SavedAnimalSpawn[];
+  readonly wasteSpots: readonly HorseWasteSpotSnapshot[];
+  readonly ranchAnimals: readonly RanchAnimalSnapshot[];
+  readonly zooAnimals: readonly ZooAnimalSnapshot[];
+  readonly broom: BroomPropSnapshot;
 }

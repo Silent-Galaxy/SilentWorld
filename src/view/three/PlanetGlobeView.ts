@@ -114,7 +114,7 @@ export class PlanetGlobeView {
   }
 
   public update(camX: number, camY: number, camZ: number, _time: TimeOfDay, dt: number): void {
-    const altFactor = Math.max(0, Math.min(1, (camY - 120) / 360));
+    const altFactor = Math.max(0, Math.min(1, (camY - 920) / 420));
     const visible = altFactor > 0.01;
     this.earthMesh.visible = visible;
     this.cloudMesh.visible = visible;

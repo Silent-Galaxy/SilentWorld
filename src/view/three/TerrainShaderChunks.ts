@@ -1,9 +1,14 @@
+export const TERRAIN_DETAIL_UNIFORMS = {
+  uTerrainDetailDist: { value: 48.0 }
+};
+
 export function buildTerrainHeaderGlsl(roadCount: number): string {
   return `uniform vec4 uRoads[${roadCount}];
       uniform float uRoadHalfW[${roadCount}];
       uniform highp sampler2DArray uDiffArray;
       uniform highp sampler2DArray uNormArray;
       uniform sampler2D uArmAsphalt;
+      uniform float uTerrainDetailDist;
       varying vec4 vSurfWeights;
       varying vec3 vTerrainWorld;
       varying float vTerrainCamDist;
@@ -27,6 +32,7 @@ export function buildTerrainHeaderGlsl(roadCount: number): string {
 
       void evalRoadSurface(
         vec2 p,
+        float camDist,
         out float asphaltMask,
         out float curbMask,
         out float lineMask,
@@ -66,6 +72,11 @@ export function buildTerrainHeaderGlsl(roadCount: number): string {
 
         asphaltMask = (1.0 - smoothstep(-0.14, 0.14, minSigned)) * outsidePlaza;
         curbMask = smoothstep(-0.08, 0.24, minSigned) * (1.0 - smoothstep(2.15, 2.75, minSigned)) * outsidePlaza;
+        if (camDist > (uTerrainDetailDist * 3.2)) {
+          lineMask = 0.0;
+          wearMask = 0.0;
+          return;
+        }
 
         float clearOfJunction = smoothstep(0.4, 2.4, secondSigned);
         float edgeLine = (1.0 - smoothstep(0.04, 0.12, abs(minSigned + 0.5))) * clearOfJunction;
@@ -111,7 +122,7 @@ export const TERRAIN_MAP_FRAGMENT = `#include <map_fragment>
       vec3 cMud = vec3(0.0);
       vec3 cCob = vec3(0.0);
       vec3 cCon = vec3(0.0);
-      bool nearDual = vTerrainCamDist < 95.0;
+      bool nearDual = vTerrainCamDist < (uTerrainDetailDist * 1.15);
       if (tw.x > 0.002) {
         vec3 gA = textureGrad(uDiffArray, vec3(uvNat, 0.0), dNatX, dNatY).rgb;
         vec3 gCol = nearDual ? mix(gA, textureGrad(uDiffArray, vec3(uvNatFar, 0.0), dFarX, dFarY).rgb, natMix) : gA;
@@ -129,7 +140,7 @@ export const TERRAIN_MAP_FRAGMENT = `#include <map_fragment>
       if (tw.w > 0.002) cCob = textureGrad(uDiffArray, vec3(uvUrb, 3.0), dUrbX, dUrbY).rgb;
 
       float gRoadAsph, gRoadCurb, gRoadLine, gRoadWear;
-      evalRoadSurface(vTerrainWorld.xz, gRoadAsph, gRoadCurb, gRoadLine, gRoadWear);
+      evalRoadSurface(vTerrainWorld.xz, vTerrainCamDist, gRoadAsph, gRoadCurb, gRoadLine, gRoadWear);
       if (twConcrete > 0.002 || gRoadCurb > 0.002) {
         cCon = textureGrad(uDiffArray, vec3(uvUrb, 4.0), dUrbX, dUrbY).rgb;
       }
@@ -138,18 +149,24 @@ export const TERRAIN_MAP_FRAGMENT = `#include <map_fragment>
       vec3 cRoad = vec3(0.0);
       float gAsphRoughSample = 0.5;
       if (gRoadAsph > 0.002) {
-        vec2 armAsph = textureGrad(uArmAsphalt, uvUrb * 0.85, dUrbX * 0.85, dUrbY * 0.85).rg;
+        vec2 armAsph = vTerrainCamDist < 85.0
+          ? textureGrad(uArmAsphalt, uvUrb * 0.85, dUrbX * 0.85, dUrbY * 0.85).rg
+          : vec2(0.8, 0.55);
         gAsphRoughSample = armAsph.g;
         float aoAsph = 0.78 + 0.22 * armAsph.r;
         vec3 cAsph = textureGrad(uDiffArray, vec3(uvUrb * 0.85, 5.0), dUrbX * 0.85, dUrbY * 0.85).rgb * (0.72 - gRoadWear) * aoAsph;
         vec3 weatheredPaint = mix(vec3(0.66, 0.65, 0.61), vec3(0.79, 0.78, 0.73), clamp(cAsph.r * 3.5, 0.3, 1.0));
         cRoad = mix(cAsph, weatheredPaint, gRoadLine * 0.72);
       }
+      float lakeWet = (1.0 - smoothstep(-0.42, 0.24, vTerrainWorld.y)) * (1.0 - smoothstep(46.0, 58.0, length(vTerrainWorld.xz - vec2(-340.0, -110.0))));
+      float marshWet = (1.0 - smoothstep(13.5, 14.35, vTerrainWorld.y)) * (1.0 - smoothstep(50.0, 68.0, length(vTerrainWorld.xz - vec2(-152.0, -660.0))));
+      float gShoreWet = clamp(max(lakeWet, marshWet), 0.0, 1.0);
       vec3 finalAlbedo = mix(baseAlbedo, cCon, gRoadCurb);
+      finalAlbedo = mix(finalAlbedo, finalAlbedo * vec3(0.45, 0.47, 0.49), gShoreWet * 0.80);
       diffuseColor.rgb *= mix(finalAlbedo, cRoad, gRoadAsph);`;
 
 export const TERRAIN_NORMAL_FRAGMENT = `#include <normal_fragment_maps>
-      if (vTerrainCamDist < 75.0) {
+      if (vTerrainCamDist < uTerrainDetailDist) {
         vec2 nSum = vec2(0.0);
         if (tw.x > 0.002) {
           vec2 nA = textureGrad(uNormArray, vec3(uvNat, 0.0), dNatX, dNatY).xy;

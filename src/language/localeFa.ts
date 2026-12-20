@@ -33,7 +33,7 @@ export const FA_LOCALE: LocaleDict = {
   staminaLabel: 'استقامت',
   modeRide: 'سوار بر اسب',
   gaits: { idle: 'ایستاده', walk: 'قدم', trot: 'یورتمه', gallop: 'تاخت', reverse: 'عقب' },
-  postures: { stand: 'ایستاده', crouch: 'نشسته', slide: 'سر خوردن', slopeSlide: 'سرسره شیب', air: 'در هوا / سقوط', fly: 'پرواز' },
+  postures: { stand: 'ایستاده', crouch: 'نشسته', slide: 'سر خوردن', slopeSlide: 'سرسره شیب', air: 'در هوا / سقوط', fly: 'پرواز', swim: 'شنا' },
   throttleLabel: 'گاز',
   brakeLabel: 'ترمز',
   steerLabel: 'فرمان',
@@ -57,6 +57,10 @@ export const FA_LOCALE: LocaleDict = {
   viewDistance: 'مسافت دید (متر)',
   chunkRadius: 'شعاع بارگذاری نقشه',
   bloomEnabled: 'درخشش نور (Bloom)',
+  fsrSharpen: 'افزایش وضوح FSR-CAS',
+  sharpenStrength: 'شدت تیزی تصویر (CAS)',
+  adaptiveRes: 'تنظیم خودکار وضوح (حفظ FPS)',
+  fpsGuard: 'محافظ هوشمند FPS (کاهش خودکار دوردست و پشت)',
   brightness: 'روشنایی صفحه',
   nightBrightness: 'نور بیشتر در شب',
   fovLabel: 'زاویه دید (FOV)',
@@ -87,7 +91,7 @@ export const FA_LOCALE: LocaleDict = {
     interact: 'سوار/پیاده', camera: 'دوربین', fly: 'پرواز', lights: 'چراغ'
   },
   controlsHints: {
-    foot: 'WASD حرکت | Shift دویدن | C/Ctrl نشستن | B گاراژ/حیوان | E سوار/بوتیک | F پرواز | V دوربین | Esc تنظیمات',
+    foot: 'WASD حرکت | Shift دویدن | C/Ctrl نشستن | H غذا به اسب | B گاراژ/حیوان | E سوار/بوتیک | F پرواز | V دوربین | Esc تنظیمات',
     fly: 'WASD پرواز | Space اوج‌گیری | Q فرود | Shift بوست سرعت | F خروج از پرواز | V دوربین | T زمان',
     car: 'W/S گاز و ترمز | A/D فرمان | Space ترمزدستی | H چراغ | G هندلینگ | V دوربین | R صاف‌کردن | E پیاده',
     horse: 'W/S حرکت | A/D هدایت | Shift تاخت | Space پرش | V دوربین | R صاف‌کردن | E پیاده',

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { CSM } from 'three/addons/csm/CSM.js';
 import type { ShadowQuality } from '../../core/GameSettingsDefaults.ts';
+import type { WaterKind } from '../../model/world/WaterZones.ts';
+import { isMobileDevice } from '../../core/GameSettingsDefaults.ts';
 import { createSkyCloudTexture } from './SkyCloudTexture.ts';
 import { createSkyDome, type SkyDomeHandle } from './SkyDomeShader.ts';
 import { sampleAtmosphereAtHour, type AtmosphereSample } from './SkyPresets.ts';
@@ -29,6 +31,16 @@ export class SkyAtmosphere {
   private brightnessMul = 1.0;
   private nightBrightnessMul = 1.05;
   private isNightFactor = 0;
+  private viewDistance = 440;
+  private lastFogBase = 0.001;
+  private budgetFogBoost = 1.0;
+  private underwaterActive = false;
+  private underwaterKind: WaterKind = 'none';
+  private underwaterDepth = 0;
+  private readonly uwFogColor = new THREE.Color();
+  private readonly uwZenith = new THREE.Color();
+  private readonly uwMid = new THREE.Color();
+  private readonly uwHorizon = new THREE.Color();
 
   constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera) {
     this.scene = scene;
@@ -36,6 +48,7 @@ export class SkyAtmosphere {
     this.cloudTex = createSkyCloudTexture();
     this.skyDome = createSkyDome(450, this.cloudTex);
     this.skyDome.mesh.userData.csmStatic = true;
+    this.skyDome.uniforms.uSimpleClouds.value = isMobileDevice() ? 1 : 0;
     scene.add(this.skyDome.mesh);
 
     this.iblScene = new THREE.Scene();
@@ -77,6 +90,41 @@ export class SkyAtmosphere {
     this.nightBrightnessMul = nightMul;
   }
 
+  public setViewDistance(dist: number): void {
+    this.viewDistance = Math.max(260, dist);
+    this.applyFogDensity();
+  }
+
+  public setSimpleClouds(simple: boolean): void {
+    this.skyDome.uniforms.uSimpleClouds.value = simple ? 1 : 0;
+  }
+
+  public setBudgetFogBoost(boost: number): void {
+    const next = Math.max(1.0, Math.min(1.55, boost));
+    if (Math.abs(next - this.budgetFogBoost) < 0.02) return;
+    this.budgetFogBoost = next;
+    this.applyFogDensity();
+  }
+
+  public setUnderwaterState(active: boolean, kind: WaterKind, subDepth: number): void {
+    const wasActive = this.underwaterActive;
+    this.underwaterActive = active;
+    this.underwaterKind = kind;
+    this.underwaterDepth = subDepth;
+    if (wasActive && !active) {
+      this.skyDome.uniforms.uUnderwater.value = 0;
+      this.lastSampleHour = -999;
+      this.applyFogDensity();
+    }
+  }
+
+  private applyFogDensity(): void {
+    if (!(this.scene.fog instanceof THREE.FogExp2)) return;
+    const spaceBlend = this.skyDome.uniforms.uSpaceBlend.value;
+    const fogScale = Math.max(0.75, Math.min(1.55, 440 / this.viewDistance)) * this.budgetFogBoost;
+    this.scene.fog.density = this.lastFogBase * fogScale * (1 - spaceBlend * 0.94);
+  }
+
   public getExposure(): number {
     const nightBoost = 1 + (this.nightBrightnessMul - 1) * this.isNightFactor;
     return this.lastExposure * this.brightnessMul * nightBoost;
@@ -84,6 +132,31 @@ export class SkyAtmosphere {
 
   public getBloomStrength(): number {
     return this.lastBloom;
+  }
+
+  public getCloudTexture(): THREE.Texture {
+    return this.cloudTex;
+  }
+
+  public fillMountainSkyParams(out: {
+    readonly uSunDir: { value: THREE.Vector3 };
+    readonly uSunColor: { value: THREE.Color };
+    readonly uCloudColor: { value: THREE.Color };
+    readonly uCloudShade: { value: THREE.Color };
+    readonly uFogColor: { value: THREE.Color };
+    readonly uFogDensity: { value: number };
+    readonly uSunVis: { value: number };
+  }): void {
+    out.uSunDir.value.copy(this.skyDome.uniforms.uSunDir.value);
+    out.uSunColor.value.copy(this.skyDome.uniforms.uSunColor.value);
+    out.uCloudColor.value.copy(this.skyDome.uniforms.uCloudColor.value);
+    out.uCloudShade.value.copy(this.skyDome.uniforms.uCloudShade.value);
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      out.uFogColor.value.copy(this.scene.fog.color);
+      out.uFogDensity.value = this.scene.fog.density;
+    }
+    const sy = out.uSunDir.value.y;
+    out.uSunVis.value = Math.max(0, Math.min(1, (sy + 0.14) / 0.26));
   }
 
   public registerMaterial(mat: THREE.Material): void {
@@ -156,9 +229,10 @@ export class SkyAtmosphere {
     }
     this.scene.environmentIntensity = p.envIntensity;
 
+    this.lastFogBase = p.fogDensity;
+    this.applyFogDensity();
     if (this.scene.fog instanceof THREE.FogExp2) {
       const spaceBlend = this.skyDome.uniforms.uSpaceBlend.value;
-      this.scene.fog.density = p.fogDensity * (1 - spaceBlend * 0.94);
       this.scene.fog.color.copy(this.baseHorizon).lerp(SPACE_COLOR, spaceBlend);
     }
   }
@@ -167,7 +241,7 @@ export class SkyAtmosphere {
     this.skyDome.mesh.position.set(camX, camY, camZ);
     this.skyDome.uniforms.uTime.value += dt;
 
-    const spaceBlend = Math.max(0, Math.min(1, (camY - 120) / 760));
+    const spaceBlend = Math.max(0, Math.min(1, (camY - 920) / 860));
     if (
       this.lastSampleHour < 0 ||
       Math.abs(timeHours - this.lastSampleHour) >= 0.008 ||
@@ -179,6 +253,26 @@ export class SkyAtmosphere {
       this.skyDome.uniforms.uSpaceBlend.value = spaceBlend;
       this.applySample(p, timeHours, false);
       this.skyDome.uniforms.uStarIntensity.value = Math.max(p.starIntensity, spaceBlend);
+    }
+    if (this.underwaterActive) {
+      const isMarsh = this.underwaterKind === 'marsh';
+      const isAq = this.underwaterKind === 'aquarium';
+      this.uwFogColor.setHex(isMarsh ? 0x203114 : isAq ? 0x076796 : 0x045b91);
+      this.uwZenith.setHex(isMarsh ? 0x45602c : isAq ? 0x3cc6e6 : 0x2cb8df);
+      this.uwMid.setHex(isMarsh ? 0x263817 : isAq ? 0x087ab0 : 0x066da8);
+      this.uwHorizon.setHex(isMarsh ? 0x141f0b : isAq ? 0x044b73 : 0x024470);
+      this.skyDome.uniforms.uZenithColor.value.copy(this.uwZenith);
+      this.skyDome.uniforms.uMidSkyColor.value.copy(this.uwMid);
+      this.skyDome.uniforms.uHorizonColor.value.copy(this.uwHorizon);
+      this.skyDome.uniforms.uUnderwater.value = 1.0;
+      this.skyDome.uniforms.uUnderwaterTint.value.setHex(isMarsh ? 0x243616 : isAq ? 0x087ca8 : 0x046ba6);
+      this.skyDome.uniforms.uStarIntensity.value = 0;
+      this.scene.environmentIntensity = isMarsh ? 0.28 : 0.56;
+      if (this.scene.fog instanceof THREE.FogExp2) {
+        this.scene.fog.color.copy(this.uwFogColor);
+        const depthMul = 1 + Math.min(0.45, Math.max(0, this.underwaterDepth) * 0.12);
+        this.scene.fog.density = (isMarsh ? 0.095 : isAq ? 0.036 : 0.038) * depthMul;
+      }
     }
     this.csm.update();
   }

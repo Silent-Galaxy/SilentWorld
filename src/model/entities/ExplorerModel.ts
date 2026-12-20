@@ -2,6 +2,7 @@ import { clamp, damp } from '../../core/MathUtils.ts';
 import { sampleWorldGroundHeight } from '../world/data/MilitaryBaseLayout.ts';
 import { sampleTerrain } from '../world/TerrainSampler.ts';
 import { WORLD_CONFIG } from '../world/WorldConfig.ts';
+import { sampleWaterAt } from '../world/WaterZones.ts';
 import {
   sampleExplorerSlope,
   stepFlyMovement,
@@ -11,6 +12,7 @@ import {
   updateExplorerFacing
 } from './ExplorerLocomotion.ts';
 import { resolveExplorerObstacles, type ExplorerObstacleEnv } from './ExplorerObstacles.ts';
+import { getWaterWadeFactor, stepSwimMovement } from './ExplorerWaterPhysics.ts';
 import type { ExplorerInput, ExplorerPosture, ExplorerState } from './ExplorerStateTypes.ts';
 
 export type { ExplorerInput, ExplorerPosture, ExplorerState };
@@ -38,7 +40,11 @@ export class ExplorerModel {
     crouchBlend: 0,
     slideBlend: 0,
     airJumpsUsed: 0,
-    doubleJumpPulse: 0
+    doubleJumpPulse: 0,
+    afkTime: 0
+    , waterDepth: 0,
+    waterKind: 'none',
+    waterSurfaceY: 0
   };
 
   private vx = 0;
@@ -51,7 +57,7 @@ export class ExplorerModel {
   private slideCooldown = 0;
 
   public getEyeY(): number {
-    return this.state.y + STAND_EYE_HEIGHT - this.state.crouchBlend * 0.56 - this.state.slideBlend * 0.74;
+    return this.state.y + STAND_EYE_HEIGHT - this.state.crouchBlend * 0.46 - this.state.slideBlend * 0.74;
   }
 
   public setPosition(x: number, y: number, z: number, vx = 0, vz = 0, facingYaw?: number, vy = 0): void {
@@ -71,7 +77,11 @@ export class ExplorerModel {
     this.state.slideBlend = 0;
     this.state.airJumpsUsed = 0;
     this.state.doubleJumpPulse = 0;
+    this.state.afkTime = 0;
     this.slideTimer = 0;
+    this.state.waterDepth = 0;
+    this.state.waterKind = 'none';
+    this.state.waterSurfaceY = 0;
   }
 
   public toggleFly(): boolean {
@@ -105,14 +115,42 @@ export class ExplorerModel {
     const prevZ = this.state.z;
 
     if (this.state.flying) {
+      this.state.afkTime = 0;
       const nextVel = stepFlyMovement(this.state, this.vx, this.vz, dx, dz, wishLen, input.moveUp, input.sprint, limit, dt);
       this.vx = nextVel.vx;
       this.vz = nextVel.vz;
+      const fw = sampleWaterAt(this.state.x, this.state.z);
+      this.state.waterKind = fw.kind;
+      this.state.waterSurfaceY = fw.surfaceY;
+      this.state.waterDepth = fw.kind !== 'none' ? Math.max(0, fw.surfaceY - this.state.y) : 0;
+      return;
+    }
+
+    const jumpPressed = input.jump && !this.prevJump;
+    this.prevJump = input.jump;
+    const preGround = sampleWorldGroundHeight(this.state.x, this.state.z, this.state.y);
+    const preWater = sampleWaterAt(this.state.x, this.state.z, preGround);
+    const preWaterDepth = preWater.kind !== 'none' ? Math.max(0, preWater.surfaceY - this.state.y) : 0;
+
+    if (preWaterDepth > 1.05 && preWater.kind !== 'none') {
+      this.slideTimer = 0;
+      this.coyoteTimer = 0;
+      this.jumpBufferTimer = 0;
+      const sw = stepSwimMovement({
+        state: this.state, vx: this.vx, vz: this.vz, dx, dz, wishLen, input, jumpPressed,
+        water: preWater, ground: preGround, prevX, prevZ, limit, dt, env
+      });
+      this.vx = sw.vx;
+      this.vz = sw.vz;
+      const postWater = sampleWaterAt(this.state.x, this.state.z);
+      this.state.waterKind = postWater.kind;
+      this.state.waterSurfaceY = postWater.surfaceY;
+      this.state.waterDepth = postWater.kind !== 'none' ? Math.max(0, postWater.surfaceY - this.state.y) : 0;
       return;
     }
 
     const curSpeed = Math.hypot(this.vx, this.vz);
-    if (input.crouch && !this.prevCrouch && this.state.grounded && curSpeed >= 5.6 && this.slideCooldown <= 0) {
+    if (input.crouch && !this.prevCrouch && this.state.grounded && curSpeed >= 5.6 && preWaterDepth < 0.25 && this.slideCooldown <= 0) {
       this.slideTimer = 0.78;
       this.slideCooldown = 0.92;
       const boost = Math.min(11.4, curSpeed * 1.14) / Math.max(0.01, curSpeed);
@@ -123,19 +161,23 @@ export class ExplorerModel {
     if (this.slideTimer > 0) this.slideTimer = Math.max(0, this.slideTimer - dt);
 
     const here = sampleTerrain(this.state.x, this.state.z);
-    const surf = SURFACE_FEEL[here.surface];
+    const wadeMul = getWaterWadeFactor(preWaterDepth, preWater.kind);
+    const rawSurf = SURFACE_FEEL[here.surface];
+    const surf = wadeMul < 0.99 ? { ...rawSurf, speedMul: rawSurf.speedMul * wadeMul, decel: rawSurf.decel * 1.3 } : rawSurf;
     const slope = sampleExplorerSlope(this.state.x, this.state.z);
     const hStep = stepHorizontalVelocity({
       vx: this.vx, vz: this.vz, dx, dz, wishLen,
       sprint: input.sprint, crouch: input.crouch, grounded: this.state.grounded,
-      slideTimer: this.slideTimer, surf, slope, dt
+      slideTimer: preWaterDepth < 0.28 ? this.slideTimer : 0, surf, slope, dt
     });
     if (!hStep.slideActive) this.slideTimer = 0;
 
+    const flowVx = preWaterDepth > 0.12 ? preWater.flowX * 0.45 : 0;
+    const flowVz = preWaterDepth > 0.12 ? preWater.flowZ * 0.45 : 0;
     const body = {
-      x: clamp(this.state.x + hStep.vx * dt, -limit, limit),
+      x: clamp(this.state.x + (hStep.vx + flowVx) * dt, -limit, limit),
       y: this.state.y,
-      z: clamp(this.state.z + hStep.vz * dt, -limit, limit),
+      z: clamp(this.state.z + (hStep.vz + flowVz) * dt, -limit, limit),
       vx: hStep.vx,
       vz: hStep.vz
     };
@@ -145,14 +187,12 @@ export class ExplorerModel {
     this.vx = body.vx;
     this.vz = body.vz;
 
-    const jumpPressed = input.jump && !this.prevJump;
     if (jumpPressed) this.jumpBufferTimer = 0.13;
     else this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
-    this.prevJump = input.jump;
     this.coyoteTimer = this.state.grounded ? 0.12 : Math.max(0, this.coyoteTimer - dt);
 
     if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0) {
-      this.state.vy = 8.4;
+      this.state.vy = preWaterDepth > 0.35 ? 7.5 : 8.4;
       this.state.grounded = false;
       this.coyoteTimer = 0;
       this.jumpBufferTimer = 0;
@@ -162,10 +202,7 @@ export class ExplorerModel {
       this.state.airJumpsUsed = 1;
       this.state.doubleJumpPulse = 1.0;
       this.jumpBufferTimer = 0;
-      if (wishLen > 0.05) {
-        this.vx += dx * 2.4;
-        this.vz += dz * 2.4;
-      }
+      if (wishLen > 0.05) { this.vx += dx * 2.4; this.vz += dz * 2.4; }
     }
 
     this.state.vy = stepVerticalVelocity(this.state.vy, input.jump, dt);
@@ -192,15 +229,10 @@ export class ExplorerModel {
     this.state.speed = horizSpd;
     updateExplorerFacing(this.state, this.vx, this.vz, horizSpd, dt);
 
-    const posture: ExplorerPosture = !this.state.grounded
-      ? 'air'
-      : hStep.slideActive
-        ? 'slide'
-        : hStep.slopeSliding
-          ? 'slopeSlide'
-          : input.crouch
-            ? 'crouch'
-            : 'stand';
+    const posture: ExplorerPosture = !this.state.grounded ? 'air'
+      : hStep.slideActive ? 'slide'
+        : hStep.slopeSliding ? 'slopeSlide'
+          : input.crouch ? 'crouch' : 'stand';
     this.state.posture = posture;
     this.state.crouchBlend = damp(this.state.crouchBlend, posture === 'crouch' ? 1 : 0, 14, dt);
     this.state.slideBlend = damp(this.state.slideBlend, posture === 'slide' || posture === 'slopeSlide' ? 1 : 0, 16, dt);
@@ -213,6 +245,13 @@ export class ExplorerModel {
       const cadence = posture === 'crouch' ? 2.1 : input.sprint ? 1.45 : 1.78;
       this.state.stridePhase += horizSpd * cadence * dt;
     }
+
+    const standingAfk = this.state.grounded && wishLen < 0.05 && !input.jump && !input.crouch && horizSpd < 0.15;
+    this.state.afkTime = standingAfk ? this.state.afkTime + dt : 0;
+    const endWater = sampleWaterAt(this.state.x, this.state.z, ground);
+    this.state.waterKind = endWater.kind;
+    this.state.waterSurfaceY = endWater.surfaceY;
+    this.state.waterDepth = endWater.kind !== 'none' ? Math.max(0, endWater.surfaceY - this.state.y) : 0;
   }
 
 }

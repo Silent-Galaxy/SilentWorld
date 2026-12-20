@@ -43,8 +43,25 @@ export const WALK_SIDEWALK_NE: readonly Pt[] = [[10.2, 44], [10.2, 114], [114, 1
 export const WALK_SIDEWALK_SW: readonly Pt[] = [[-10.2, -44], [-10.2, -114], [-114, -114], [-114, -10.2], [-44, -10.2]];
 export const WALK_CROSS_NORTH: readonly Pt[] = [[-11.5, -52], [11.5, -52], [11.5, -86], [-11.5, -86]];
 export const WALK_CROSS_SOUTH: readonly Pt[] = [[-11.5, 58], [11.5, 58], [11.5, 92], [-11.5, 92]];
-export const WALK_STABLE_CHORES: readonly Pt[] = [[48.6, 20.8], [48.6, 26.8], [47.2, 21.8], [42.6, 25.4]];
-export const WALK_OASIS_WATCH: readonly Pt[] = [[-286, -124], [-284, -96]];
+export const WALK_PLAZA_STROLL: readonly Pt[] = [
+  [16.0, 10.5], [14.2, 16.2], [5.5, 17.5], [-6.5, 15.0],
+  [-12.5, 4.5], [-7.5, -10.5], [7.5, -12.5], [15.5, -2.5]
+];
+export const WALK_CHAT_A: readonly Pt[] = [[7.2, -14.2], [11.8, -8.5], [14.8, 3.5], [12.5, 12.6], [4.0, 15.2], [-2.5, 8.0]];
+export const WALK_CHAT_B: readonly Pt[] = [[-12.5, 9.2], [-15.2, 0.5], [-10.5, -11.5], [-1.0, -15.5], [5.5, -12.0], [-5.5, -1.5]];
+export const WALK_STABLE_CHORES: readonly Pt[] = [[55.2, 20.8], [56.2, 24.8], [52.5, 26.8], [48.2, 25.4], [49.5, 20.2]];
+export const WALK_RANCH_VISIT: readonly Pt[] = [[38.5, 25.6], [45.5, 25.6], [50.5, 22.8], [45.5, 20.0]];
+export const WALK_SWEEPER_CITY: readonly Pt[] = [
+  [8.5, 19.5], [16.5, 15.5], [22.0, 4.0], [18.5, -12.0],
+  [2.0, -18.5], [-14.0, -10.0], [-18.5, 6.0], [-6.0, 18.0]
+];
+export const WALK_OASIS_WATCH: readonly Pt[] = [[-286, -124], [-292, -108], [-284, -94], [-292, -108]];
+export const WALK_ZOO_KEEPER: readonly Pt[] = [
+  [-41.5, 49.0], [-41.5, 63.0], [-41.5, 76.0], [-41.5, 100.0],
+  [-44.0, 100.0], [-51.5, 100.0], [-59.0, 96.5], [-51.5, 103.5], [-44.0, 100.0]
+];
+export const WALK_ZOO_VISITOR_1: readonly Pt[] = [[-57.0, 61.5], [-41.0, 61.5], [-39.5, 49.0], [-41.0, 61.5], [-39.5, 76.0], [-41.0, 63.0]];
+export const WALK_ZOO_VISITOR_2: readonly Pt[] = [[-72.0, 49.0], [-72.0, 63.0], [-72.0, 76.0], [-72.0, 88.0], [-72.0, 100.0], [-72.0, 76.0]];
 
 export interface LookAheadResult {
   readonly tx: number;

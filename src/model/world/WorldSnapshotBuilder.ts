@@ -15,13 +15,15 @@ import type { WorldCameraRig } from './WorldCameraRig.ts';
 import { WORLD_CONFIG } from './WorldConfig.ts';
 import { findNearestMount, type MountStateRefs } from './WorldMountHelpers.ts';
 import type { WorldTimeController } from './WorldTimeController.ts';
-import type { MountKind, WorldSnapshot } from './WorldTypes.ts';
+import type { HorseSnapshot } from '../entities/horse/HorseModel.ts';
+import type { VehicleSnapshot } from '../entities/vehicle/VehicleTypes.ts';
+import type { BroomPropSnapshot, HorseWasteSpotSnapshot, MountKind, RanchAnimalSnapshot, WorldSnapshot, ZooAnimalSnapshot } from './WorldTypes.ts';
 
 export function buildWorldSnapshot(
   explorer: ExplorerModel,
   vehicles: readonly VehicleModel[],
   helicopter: HelicopterModel,
-  horse: HorseModel,
+  horses: readonly HorseModel[],
   mountState: MountStateRefs,
   cameraRig: WorldCameraRig,
   timeCtrl: WorldTimeController,
@@ -30,11 +32,21 @@ export function buildWorldSnapshot(
   npcCars: readonly NpcCarSnapshot[],
   npcHumans: readonly NpcPersonSnapshot[],
   customAnimals: readonly SavedAnimalSpawn[],
-  lastStepDt: number
+  carrot: WorldSnapshot['carrot'],
+  carrotTossPulse: number,
+  nearFeedHorse: boolean,
+  lastStepDt: number,
+  wasteSpots: readonly HorseWasteSpotSnapshot[] = [],
+  ranchAnimals: readonly RanchAnimalSnapshot[] = [],
+  precomputedHorses?: readonly HorseSnapshot[],
+  broom: BroomPropSnapshot = { x: 34.1, z: 22.3, holderNpcId: null, active: false },
+  zooAnimals: readonly ZooAnimalSnapshot[] = [],
+  precomputedVehicles?: readonly VehicleSnapshot[]
 ): WorldSnapshot {
   const s = explorer.state;
+  const horseSnaps = precomputedHorses ?? horses.map((h) => h.getSnapshot());
   const activeVehicle = vehicles.find((v) => v.id === mountState.activeCarId)?.getSnapshot() ?? null;
-  const activeHorse = mountState.inHorse ? horse.getSnapshot() : null;
+  const activeHorse = mountState.activeHorseId ? horseSnaps.find((h) => h.id === mountState.activeHorseId) ?? null : null;
   const mountKind: MountKind = activeVehicle ? 'car' : mountState.inHeli ? 'heli' : activeHorse ? 'horse' : 'foot';
   const heliSnap = helicopter.getSnapshot();
   const spd = activeVehicle
@@ -48,7 +60,7 @@ export function buildWorldSnapshot(
   const pose = cameraRig.computePose(
     mountKind, s.x, s.y, s.z, explorer.getEyeY(), spd, lastStepDt,
     thirdPersonFoot, s.stridePhase, s.landImpact, s.grounded, mountYaw,
-    s.crouchBlend, s.slideBlend
+    s.crouchBlend, s.slideBlend, activeHorse?.rearTimer ?? 0
   );
   const chunk = worldToChunk(s.x, s.z, WORLD_CONFIG.chunkSize);
   if (!cachedTerrain || Math.abs(s.x - cachedTerrainX) >= 0.03 || Math.abs(s.z - cachedTerrainZ) >= 0.03) {
@@ -57,7 +69,7 @@ export function buildWorldSnapshot(
     cachedTerrain = sampleTerrain(s.x, s.z);
   }
   const terrain = cachedTerrain;
-  const nearby = mountKind === 'foot' ? findNearestMount(vehicles, helicopter, horse, s.x, s.z) : null;
+  const nearby = mountKind === 'foot' ? findNearestMount(vehicles, helicopter, horses, s.x, s.z) : null;
   const nearWardrobe = mountKind === 'foot' && Math.hypot(s.x - WARDROBE_SITE.x, s.z - WARDROBE_SITE.z) <= WARDROBE_SITE.interactRadius;
 
   return {
@@ -69,14 +81,23 @@ export function buildWorldSnapshot(
     explorerPosture: s.posture, explorerCrouch: s.crouchBlend,
     explorerSlide: s.slideBlend, explorerDoubleJump: s.doubleJumpPulse,
     explorerVy: s.vy,
+    explorerAfkTime: s.afkTime,
+    waterDepth: s.waterDepth,
+    waterKind: s.waterKind,
+    waterSurfaceY: s.waterSurfaceY,
     timeOfDay: timeCtrl.bucket, timeHours: timeCtrl.timeHours, mountKind, activeVehicle, activeHorse,
     nearbyMountLabel: nearby?.label ?? null,
-    vehicles: vehicles.map((v) => v.getSnapshot()),
-    playerSkinId, nearWardrobe,
+    vehicles: precomputedVehicles ?? vehicles.map((v) => v.getSnapshot()),
+    playerSkinId, nearWardrobe, nearFeedHorse,
     heli: heliSnap,
-    horse: horse.getSnapshot(),
+    horse: activeHorse ?? horseSnaps[0],
+    horses: horseSnaps,
     npcCars,
     npcHumans,
-    customAnimals
+    customAnimals,
+    carrot,
+    carrotTossPulse,
+    wasteSpots
+    , ranchAnimals, zooAnimals, broom
   };
 }

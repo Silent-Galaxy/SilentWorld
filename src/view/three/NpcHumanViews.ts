@@ -1,20 +1,24 @@
 import * as THREE from 'three';
-import { damp } from '../../core/MathUtils.ts';
+import { isMobileDevice } from '../../core/GameSettingsDefaults.ts';
+import { clamp, damp, normAngle } from '../../core/MathUtils.ts';
 import type { NpcPersonSnapshot } from '../../model/world/TrafficAndNpcModel.ts';
 import { DisposableGroup } from './DisposableGroup.ts';
 import { loadHumanGlbActor, transitionClipAction, type HumanClipSet, type HumanGlbActor } from './ExplorerClipLoader.ts';
-import { aimBone } from './ExplorerPoseBinder.ts';
 import { buildSculptedExplorer, type SculptedExplorerRig } from './ExplorerSculptBuilder.ts';
 import type { ModelAssetLoader } from './ModelAssetLoader.ts';
+import { applyNpcUpperBodyPoses } from './NpcPropHelper.ts';
+import type { TexturePack } from './TextureLibrary.ts';
 import { applyWorldCurvature } from './WorldCurveShader.ts';
 
 type SkinKey = 'explorer' | 'npc_casual' | 'npc_hoodie' | 'npc_worker' | 'npc_man' | 'npc_woman_casual' | 'npc_woman_dress';
 
 const NPC_SKINS: Record<string, { key: SkinKey; height: number }> = {
   npc_jog_1: { key: 'npc_hoodie', height: 1.76 }, npc_jog_2: { key: 'npc_casual', height: 1.76 },
-  npc_plaza_walk: { key: 'npc_woman_casual', height: 1.68 }, npc_walk_1: { key: 'npc_man', height: 1.77 },
-  npc_walk_2: { key: 'npc_woman_dress', height: 1.67 }, npc_cross_n: { key: 'npc_casual', height: 1.75 },
-  npc_cross_s: { key: 'npc_woman_casual', height: 1.68 }, npc_stable_hand: { key: 'npc_worker', height: 1.78 },
+  npc_plaza_walk: { key: 'npc_woman_casual', height: 1.68 }, npc_plaza_stroll: { key: 'npc_casual', height: 1.75 },
+  npc_sweeper: { key: 'npc_worker', height: 1.78 },
+  npc_walk_1: { key: 'npc_man', height: 1.77 }, npc_walk_2: { key: 'npc_woman_dress', height: 1.67 },
+  npc_cross_n: { key: 'npc_casual', height: 1.75 }, npc_cross_s: { key: 'npc_woman_casual', height: 1.68 },
+  npc_stable_hand: { key: 'npc_worker', height: 1.78 }, npc_ranch_visitor: { key: 'npc_woman_dress', height: 1.67 },
   npc_chat_a: { key: 'npc_woman_dress', height: 1.67 }, npc_chat_b: { key: 'npc_man', height: 1.76 },
   npc_chat_c: { key: 'npc_hoodie', height: 1.75 }, npc_chat_d: { key: 'npc_casual', height: 1.76 },
   npc_lake_watch: { key: 'npc_worker', height: 1.76 }, npc_zoo_keeper: { key: 'npc_worker', height: 1.78 },
@@ -31,11 +35,17 @@ interface NpcHumanEntry {
   rig: SculptedExplorerRig | null;
   glb: NpcGlbActor | null;
   loading: boolean;
+  meshes: THREE.Mesh[];
   shadowOn: boolean;
   accumDt: number;
+  headYaw: number;
   waveW: number;
   chatW: number;
   watchW: number;
+  petW: number;
+  feedW: number;
+  sweepW: number;
+  carryBroomW: number;
 }
 
 export class NpcHumanViews {
@@ -46,8 +56,15 @@ export class NpcHumanViews {
   private readonly onAttachCsm?: (obj: THREE.Object3D) => void;
   private readonly cullSphere = new THREE.Sphere(new THREE.Vector3(), 1.5);
   private disposed = false;
+  private readonly isMobile = isMobileDevice();
+  private readonly pendingLoads: Promise<void>[] = [];
+  private warmupMode = false;
 
-  constructor(assetLoader?: ModelAssetLoader, onAttachCsm?: (obj: THREE.Object3D) => void) {
+  constructor(
+    assetLoader?: ModelAssetLoader,
+    onAttachCsm?: (obj: THREE.Object3D) => void,
+    private readonly textures?: TexturePack
+  ) {
     this.group.name = 'npc_pedestrians';
     this.assetLoader = assetLoader;
     this.onAttachCsm = onAttachCsm;
@@ -67,11 +84,22 @@ export class NpcHumanViews {
       this.res.materials.push(m);
       return m;
     };
-    const rig = buildSculptedExplorer(trackMat, this.res.trackGeo);
+    const rig = buildSculptedExplorer(trackMat, this.res.trackGeo, this.textures);
     entry.rig = rig;
     entry.group.add(rig.group);
     this.onAttachCsm?.(rig.group);
+    this.collectMeshes(entry);
     this.setShadowCast(entry, entry.shadowOn);
+  }
+
+  public setWarmupMode(active: boolean): void {
+    this.warmupMode = active;
+  }
+
+  public async whenReady(timeoutMs = 8000): Promise<void> {
+    if (this.pendingLoads.length === 0) return;
+    const batch = this.pendingLoads.splice(0, this.pendingLoads.length);
+    await Promise.race([Promise.all(batch).then(() => undefined), new Promise<void>((r) => setTimeout(r, timeoutMs))]);
   }
 
   private loadSkinForEntry(entry: NpcHumanEntry, npc: NpcPersonSnapshot, skinKey: SkinKey, height: number): void {
@@ -80,40 +108,49 @@ export class NpcHumanViews {
       return;
     }
     entry.loading = true;
-    void loadHumanGlbActor(this.assetLoader, skinKey, height).then((actor) => {
+    this.pendingLoads.push(this.loadSkinAsync(entry, npc, skinKey, height));
+  }
+
+  private async loadSkinAsync(entry: NpcHumanEntry, npc: NpcPersonSnapshot, skinKey: SkinKey, height: number): Promise<void> {
+    if (!this.assetLoader || this.disposed) return;
+    let actor = await loadHumanGlbActor(this.assetLoader, skinKey, height);
+    if (this.disposed) return;
+    if (!actor && skinKey !== 'explorer') {
+      actor = await loadHumanGlbActor(this.assetLoader, 'explorer', 1.76);
       if (this.disposed) return;
-      if (!actor && skinKey !== 'explorer') {
-        entry.loading = false;
-        this.loadSkinForEntry(entry, npc, 'explorer', 1.76);
-        return;
-      }
-      if (!actor) {
-        this.attachFallbackRig(entry, npc);
-        return;
-      }
-      entry.glb = { ...actor, activeAction: actor.clips.idle, activeSlot: 'idle' };
-      entry.group.add(actor.root);
-      this.onAttachCsm?.(actor.root);
-      this.setShadowCast(entry, entry.shadowOn);
-    });
+    }
+    if (!actor) {
+      this.attachFallbackRig(entry, npc);
+      return;
+    }
+    entry.glb = { ...actor, activeAction: actor.clips.idle, activeSlot: 'idle' };
+    entry.group.add(actor.root);
+    this.onAttachCsm?.(actor.root);
+    this.collectMeshes(entry);
+    this.setShadowCast(entry, entry.shadowOn);
+  }
+
+  private collectMeshes(entry: NpcHumanEntry): void {
+    entry.meshes.length = 0;
+    entry.group.traverse((o) => { if (o instanceof THREE.Mesh) entry.meshes.push(o); });
   }
 
   private setShadowCast(entry: NpcHumanEntry, cast: boolean): void {
     entry.shadowOn = cast;
-    entry.group.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = cast; });
+    for (const m of entry.meshes) m.castShadow = cast;
   }
 
   private createEntry(npc: NpcPersonSnapshot): NpcHumanEntry {
     const group = new THREE.Group();
     group.rotation.order = 'YXZ';
     this.group.add(group);
-    const entry: NpcHumanEntry = { group, rig: null, glb: null, loading: false, shadowOn: false, accumDt: 0, waveW: 0, chatW: 0, watchW: 0 };
+    const entry: NpcHumanEntry = { group, rig: null, glb: null, meshes: [], loading: false, shadowOn: false, accumDt: (npc.id.length % 4) * 0.011, headYaw: 0, waveW: 0, chatW: 0, watchW: 0, petW: 0, feedW: 0, sweepW: 0, carryBroomW: 0 };
     const cfg = NPC_SKINS[npc.id] ?? { key: 'npc_casual', height: 1.76 };
     this.loadSkinForEntry(entry, npc, cfg.key, cfg.height);
     return entry;
   }
 
-  private animateGlb(entry: NpcHumanEntry, actor: NpcGlbActor, npc: NpcPersonSnapshot, dt: number, dist: number): void {
+  private animateGlb(entry: NpcHumanEntry, actor: NpcGlbActor, npc: NpcPersonSnapshot, dt: number, dist: number, holdingBroom: boolean): void {
     let nextSlot = 'idle';
     let speedScale = 1;
     if (npc.speed > 3.2 && (actor.clips.sprint || actor.clips.jog)) {
@@ -122,7 +159,7 @@ export class NpcHumanViews {
     } else if (npc.speed > 2.2 && actor.clips.jog) {
       nextSlot = 'jog';
       speedScale = Math.max(0.72, npc.speed / 4.4);
-    } else if (npc.speed > 0.35 && actor.clips.walk) {
+    } else if (npc.speed > 0.28 && actor.clips.walk) {
       nextSlot = 'walk';
       speedScale = Math.max(0.7, npc.speed / 1.85);
     } else if (npc.activity === 'wave' && actor.clips.wave) nextSlot = 'wave';
@@ -137,57 +174,77 @@ export class NpcHumanViews {
     entry.waveW = damp(entry.waveW, npc.activity === 'wave' && !actor.clips.wave ? 1 : 0, 8, dt);
     entry.chatW = damp(entry.chatW, npc.activity === 'chat' && !actor.clips.chat ? 1 : 0, 6, dt);
     entry.watchW = damp(entry.watchW, npc.activity === 'watch' ? 1 : 0, 6, dt);
+    entry.petW = damp(entry.petW, npc.activity === 'pet' ? 1 : 0, 7, dt);
+    entry.feedW = damp(entry.feedW, npc.activity === 'feed' ? 1 : 0, 7, dt);
+    entry.sweepW = damp(entry.sweepW, npc.activity === 'sweep' ? 1 : 0, 8, dt);
+    entry.carryBroomW = damp(entry.carryBroomW, holdingBroom && npc.activity !== 'sweep' ? 1 : 0, 8, dt);
 
-    if (dist > 20) return;
-    const t = npc.phaseClock;
-    if (entry.waveW > 0.02 || entry.chatW > 0.02 || entry.watchW > 0.02) {
-      entry.group.updateMatrixWorld(true);
-      if (entry.waveW > 0.02) {
-        aimBone(actor.bones.upperArmR, actor.bones.lowerArmR, 0.76, 0.36, -0.54, entry.group, entry.waveW);
-        aimBone(actor.bones.lowerArmR, actor.bones.handR, 0.18 + Math.sin(t * 7.0) * 0.38, 0.92, -0.34, entry.group, entry.waveW);
-      }
-      if (entry.chatW > 0.02) {
-        aimBone(actor.bones.upperArmR, actor.bones.lowerArmR, 0.18, -0.58, -0.78, entry.group, entry.chatW);
-        aimBone(actor.bones.lowerArmR, actor.bones.handR, -0.06, 0.28 + Math.sin(t * 3.4) * 0.22, -0.92, entry.group, entry.chatW);
-      }
-      if (entry.watchW > 0.02) {
-        aimBone(actor.bones.upperArmR, actor.bones.lowerArmR, 0.34, 0.22, -0.86, entry.group, entry.watchW);
-        aimBone(actor.bones.lowerArmR, actor.bones.handR, -0.22, 0.72, -0.55, entry.group, entry.watchW);
-      }
-    }
+    entry.headYaw = damp(entry.headYaw, clamp(normAngle(npc.lookYaw - npc.yaw), -0.65, 0.65), 8, dt);
+    if (dist > 14) return;
+
+    applyNpcUpperBodyPoses(
+      actor.bones, entry.group, npc.phaseClock, entry.headYaw,
+      entry.waveW, entry.chatW, entry.watchW, entry.petW, entry.feedW, entry.sweepW, entry.carryBroomW
+    );
   }
 
-  public update(humans: readonly NpcPersonSnapshot[], px: number, pz: number, dt = 0.016, frustum?: THREE.Frustum): void {
+  public getRightHandPose(npcId: string, posOut: THREE.Vector3, quatOut: THREE.Quaternion): boolean {
+    const entry = this.entries.get(npcId);
+    if (!entry) return false;
+    const hand = entry.glb?.bones.handR ?? entry.rig?.rightArm.end;
+    if (!hand) return false;
+    entry.group.updateMatrixWorld(true);
+    hand.getWorldPosition(posOut);
+    hand.getWorldQuaternion(quatOut);
+    return true;
+  }
+
+  public update(humans: readonly NpcPersonSnapshot[], px: number, pz: number, dt = 0.016, frustum?: THREE.Frustum, broomHolderId: string | null = null, budget = 1.0): void {
+    const scale = this.warmupMode ? 1 : (0.55 + 0.45 * budget);
+    const maxDistSq = (this.isMobile ? 400 : 676) * scale * scale;
     for (const h of humans) {
       let entry = this.entries.get(h.id);
+      if (h.sheltered) {
+        if (entry) entry.group.visible = false;
+        continue;
+      }
       if (!entry) {
         entry = this.createEntry(h);
         this.entries.set(h.id, entry);
       }
-      const dist = Math.hypot(h.x - px, h.z - pz);
-      const inRange = dist <= 40;
-      const inView = !frustum || dist <= 10 || frustum.intersectsSphere(this.cullSphere.set(this.cullSphere.center.set(h.x, h.y + 0.9, h.z), 1.5));
-      entry.group.visible = inRange && inView;
-      if (!entry.group.visible) continue;
+      const dx = h.x - px;
+      const dz = h.z - pz;
+      const distSq = dx * dx + dz * dz;
+      if (!this.warmupMode && distSq > maxDistSq) {
+        entry.group.visible = false;
+        continue;
+      }
+      const inView = this.warmupMode || !frustum || distSq <= 4 || frustum.intersectsSphere(this.cullSphere.set(this.cullSphere.center.set(h.x, h.y + 0.9, h.z), 1.5));
+      entry.group.visible = inView;
+      if (!inView) continue;
+      const dist = Math.sqrt(distSq);
 
-      const wantShadow = dist <= 12;
+      const wantShadow = !this.isMobile && budget >= 0.55 && dist <= 8;
       if (entry.shadowOn !== wantShadow) this.setShadowCast(entry, wantShadow);
 
       entry.group.position.set(h.x, h.y, h.z);
       entry.group.rotation.set(0, h.yaw, 0, 'YXZ');
 
       entry.accumDt += dt;
-      const minInterval = dist <= 14 ? 0.025 : dist <= 28 ? 0.05 : 0.1;
+      const minInterval = dist <= 9 ? 0.016 : dist <= 18 ? 0.048 : 0.095;
       if (entry.accumDt < minInterval) continue;
       const stepDt = entry.accumDt;
       entry.accumDt = 0;
 
-      if (entry.glb) this.animateGlb(entry, entry.glb, h, stepDt, dist);
+      if (entry.glb) this.animateGlb(entry, entry.glb, h, stepDt, dist, h.id === broomHolderId);
       else if (entry.rig) {
         const mv = h.speed > 0.25 ? 1 : 0;
         const amp = h.speed > 2.2 ? 0.6 : 0.35;
         entry.rig.leftLeg.upper.rotation.x = Math.sin(h.stridePhase) * amp * mv;
         entry.rig.rightLeg.upper.rotation.x = -Math.sin(h.stridePhase) * amp * mv;
+        entry.rig.head.rotation.y = clamp(normAngle(h.lookYaw - h.yaw), -0.65, 0.65);
+        entry.rig.rightArm.upper.rotation.x = h.activity === 'feed' || h.activity === 'pet'
+          ? 0.95 : h.activity === 'wave' ? 2.1 + Math.sin(h.phaseClock * 7) * 0.35 : -Math.sin(h.stridePhase) * amp * 0.7 * mv;
       }
     }
   }

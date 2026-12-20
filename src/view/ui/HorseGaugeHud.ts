@@ -9,6 +9,8 @@ export class HorseGaugeHud {
   private readonly stamValEl: HTMLElement;
   private readonly stamFill: HTMLElement;
   private readonly gallopEl: HTMLElement;
+  private readonly rearEl: HTMLElement;
+  private readonly jumpEl: HTMLElement;
   private visible = false;
 
   constructor(parent: HTMLElement) {
@@ -24,7 +26,8 @@ export class HorseGaugeHud {
       <div class="gauge-track"><div class="gauge-fill" data-el="stamFill"></div></div>
       <div class="gauge-footer">
         <span class="gauge-pill" data-el="gallop"></span>
-        <span class="gauge-pill">Space: Jump</span>
+        <span class="gauge-pill" data-el="rear"></span>
+        <span class="gauge-pill" data-el="jump"></span>
       </div>
     `;
     const q = <T extends HTMLElement>(s: string): T => this.box.querySelector(`[data-el="${s}"]`) as T;
@@ -34,6 +37,8 @@ export class HorseGaugeHud {
     this.stamValEl = q('stamVal');
     this.stamFill = q('stamFill');
     this.gallopEl = q('gallop');
+    this.rearEl = q('rear');
+    this.jumpEl = q('jump');
     parent.appendChild(this.box);
   }
 
@@ -55,5 +60,8 @@ export class HorseGaugeHud {
     this.stamFill.style.background = stamColor;
     this.gallopEl.textContent = `Shift: ${t.gaits.gallop}`;
     this.gallopEl.classList.toggle('warn', h.gait === 'gallop');
+    this.rearEl.textContent = langMgr.lang === 'fa' ? 'H: تک‌چرخ' : 'H: Rear';
+    this.rearEl.classList.toggle('on', h.rearTimer > 0);
+    this.jumpEl.textContent = `Space: ${t.touchLabels.jump}`;
   }
 }

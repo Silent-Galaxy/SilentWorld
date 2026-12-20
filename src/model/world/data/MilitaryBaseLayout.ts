@@ -1,3 +1,4 @@
+import { sampleAlpineStructureHeight } from '../AlpinePathsData.ts';
 import { sampleTerrainHeight } from '../TerrainSampler.ts';
 
 export interface MilitaryColliderBox {
@@ -49,7 +50,8 @@ export const MILITARY_COLLIDER_BOXES: readonly MilitaryColliderBox[] = [
 
 export function sampleWorldGroundHeight(x: number, z: number, curY?: number): number {
   const th = sampleTerrainHeight(x, z);
-  if (Math.abs(x - 185) > 32 || Math.abs(z + 185) > 25) return th;
+  const stairY = sampleAlpineStructureHeight(x, z, th, curY);
+  if (Math.abs(x - 185) > 32 || Math.abs(z + 185) > 25) return stairY;
 
   if (x >= 181.5 && x <= 188.5 && z <= -163 && z >= -175) {
     const t = (-163 - z) / 12.0;

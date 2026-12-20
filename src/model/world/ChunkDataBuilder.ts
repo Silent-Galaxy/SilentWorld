@@ -1,4 +1,5 @@
 import { getChunkBounds } from '../../core/SpatialGrid3D.ts';
+import { isNearAlpineMountain, sampleAlpineMountain } from './AlpineMountainData.ts';
 import { fbm2D, hash2D } from './Noise2D.ts';
 import { distanceToSegment2D, sampleTerrain } from './TerrainSampler.ts';
 import { WORLD_CONFIG } from './WorldConfig.ts';
@@ -141,21 +142,26 @@ export function buildChunkData(cx: number, cz: number, key: string): ChunkModelD
       if (isInsideOtherRoad(x, z, 4.8)) continue;
       if (isTooCloseToTrees(x, z, trees, 6.8)) continue;
 
+      const nearAlpine = isNearAlpineMountain(x, z);
       const grove = fbm2D(x * 0.011, z * 0.011, seed + 77, 3);
-      if (grove < 0.39) continue;
+      if (grove < (nearAlpine ? 0.33 : 0.39)) continue;
 
       const sample = sampleTerrain(x, z);
-      if (sample.surface !== 'grass' || sample.zoneId !== null) continue;
+      if (sample.surface !== 'grass' || sample.zoneId !== null || sample.height > 345) continue;
+      if (nearAlpine) {
+        const alp = sampleAlpineMountain(x, z, sample.height);
+        if (alp.streamMask > 0.14 || alp.marshMask > 0.36 || alp.snowMask > 0.25 || alp.roadMask > 0.05 || alp.skiMask > 0.05 || alp.stairMask > 0.05) continue;
+      }
       const slopeX = Math.abs(sampleTerrain(x + 2, z).height - sampleTerrain(x - 2, z).height) * 0.25;
       const slopeZ = Math.abs(sampleTerrain(x, z + 2).height - sampleTerrain(x, z - 2).height) * 0.25;
-      if (Math.max(slopeX, slopeZ) > 0.7) continue;
+      if (Math.max(slopeX, slopeZ) > (nearAlpine ? 0.8 : 0.7)) continue;
 
       const spRand = hash2D(wxCell * 7 + idx, wzCell * 11 - idx, seed + 309);
       const species: TreeSpecies =
         sample.height > 7.0
-          ? spRand > 0.22
+          ? spRand > (nearAlpine ? 0.12 : 0.22)
             ? 'pine'
-            : 'broadleaf'
+            : nearAlpine ? 'cypress' : 'broadleaf'
           : spRand > 0.74
             ? 'cypress'
             : spRand > 0.44

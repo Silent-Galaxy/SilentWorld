@@ -1,23 +1,29 @@
 import * as THREE from 'three';
 import type { NpcPersonSnapshot } from '../../model/world/TrafficAndNpcModel.ts';
 import { ZOO_ENCLOSURES, ZOO_WALKWAYS, type ZooEnclosureDef } from '../../model/world/data/ZooLayout.ts';
-import { DisposableGroup, mergeNormalizedGeos } from './DisposableGroup.ts';
+import { DisposableGroup, mergeNormalizedGeos, scaleBoxUvs, scalePlaneUvs } from './DisposableGroup.ts';
+import type { TexturePack } from './TextureLibrary.ts';
+import type { MaterialPalette } from './MaterialPalette.ts';
 import { populateZooHabitatProps } from './ZooHabitatProps.ts';
+import { ZooSkyAquarium } from './ZooSkyAquarium.ts';
+import { ZooAquariumSchool } from './ZooAquariumSchool.ts';
+import { createZooAquariumBubbles, type WaterBubblesSystem } from './WaterBubblesSystem.ts';
 
 interface ZooGatePivot { readonly pivot: THREE.Group; readonly x: number; readonly z: number; readonly openAngle: number; angle: number; }
 
 function pushBox(arr: THREE.BufferGeometry[], w: number, h: number, d: number, x: number, y: number, z: number, ry = 0): void {
-  const g = new THREE.BoxGeometry(w, h, d);
+  const g = scaleBoxUvs(new THREE.BoxGeometry(w, h, d), w, h, d, 2.2);
   if (ry !== 0) g.rotateY(ry);
   g.translate(x, y, z);
   arr.push(g);
 }
 
-function flushMesh(group: THREE.Group, res: DisposableGroup, parts: THREE.BufferGeometry[], mat: THREE.Material, cast: boolean, receive: boolean, renderOrder = 0): void {
+function flushMesh(group: THREE.Group, res: DisposableGroup, parts: THREE.BufferGeometry[], mat: THREE.Material, cast: boolean, receive: boolean, renderOrder = 0, skipCsm = false): void {
   if (parts.length === 0) return;
   const m = new THREE.Mesh(res.trackGeo(mergeNormalizedGeos(parts)), mat);
   m.castShadow = cast;
   m.receiveShadow = receive;
+  if (skipCsm) m.userData.csmReady = true;
   if (renderOrder !== 0) m.renderOrder = renderOrder;
   group.add(m);
 }
@@ -27,19 +33,37 @@ export class ZooView {
   private readonly res = new DisposableGroup();
   private readonly lanternGlowMat: THREE.MeshStandardMaterial;
   private readonly gates: ZooGatePivot[] = [];
+  private readonly instancedTrees: THREE.InstancedMesh[] = [];
+  private readonly skyAquarium: ZooSkyAquarium;
+  private lastTimeSec = -1;
+  private readonly aquariumSchool: ZooAquariumSchool;
+  private readonly aquariumBubbles: WaterBubblesSystem;
 
-  constructor() {
+  constructor(textures?: TexturePack, palette?: MaterialPalette, _onAttachCsm?: (obj: THREE.Object3D) => void) {
     this.group.name = 'city_zoo_view';
-    const stoneMat = this.res.trackMat(new THREE.MeshStandardMaterial({ color: 0x8b9099, roughness: 0.88, metalness: 0.0 }));
-    const paverMat = this.res.trackMat(new THREE.MeshStandardMaterial({ color: 0xa49e92, roughness: 0.86, metalness: 0.0 }));
-    const cedarMat = this.res.trackMat(new THREE.MeshStandardMaterial({ color: 0x5c3a22, roughness: 0.82, metalness: 0.0 }));
-    const ironMat = this.res.trackMat(new THREE.MeshStandardMaterial({ color: 0x262f3b, roughness: 0.45, metalness: 0.65 }));
-    const bannerMat = this.res.trackMat(new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.65, metalness: 0.0 }));
-    const goldMat = this.res.trackMat(new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.4, metalness: 0.45 }));
-    const glassMat = this.res.trackMat(new THREE.MeshPhysicalMaterial({ color: 0xdff5ff, roughness: 0.05, metalness: 0.0, clearcoat: 1.0, transparent: true, opacity: 0.22, depthWrite: false }));
+    const stoneMat = palette?.landmarks.concrete ?? this.res.trackMat(new THREE.MeshStandardMaterial({
+      color: 0xaeb4bd, map: textures?.concrete.diff, normalMap: textures?.concrete.nor,
+      roughnessMap: textures?.concrete.arm, roughness: 0.88, metalness: 0.0
+    }));
+    const paverMat = palette?.landmarks.granite ?? this.res.trackMat(new THREE.MeshStandardMaterial({
+      color: 0xc2bcb0, map: textures?.granite.diff, normalMap: textures?.granite.nor,
+      roughnessMap: textures?.granite.arm, roughness: 0.84, metalness: 0.0
+    }));
+    const cedarMat = palette?.landmarks.timber ?? this.res.trackMat(new THREE.MeshStandardMaterial({
+      color: 0x9c724f, map: textures?.bark.diff, normalMap: textures?.bark.nor, roughness: 0.84, metalness: 0.0
+    }));
+    const ironMat = palette?.landmarks.metal ?? this.res.trackMat(new THREE.MeshStandardMaterial({
+      color: 0x3f4c5c, map: textures?.metal.diff, normalMap: textures?.metal.nor,
+      roughnessMap: textures?.metal.arm, roughness: 0.45, metalness: 0.85
+    }));
+    const bannerMat = this.res.trackMat(new THREE.MeshStandardMaterial({ color: 0x227842, map: textures?.denim.diff ?? textures?.clothWeave.diff, normalMap: textures?.denim.nor ?? textures?.clothWeave.nor, roughness: 0.84, metalness: 0.0 }));
+    const goldMat = this.res.trackMat(new THREE.MeshStandardMaterial({ color: 0xd97706, map: textures?.metal.diff, normalMap: textures?.metal.nor, roughnessMap: textures?.metal.arm, roughness: 0.36, metalness: 0.85 }));
+    const glassMat = this.res.trackMat(new THREE.MeshPhysicalMaterial({ color: 0xdff5ff, roughness: 0.04, metalness: 0.0, clearcoat: 0.85, transparent: true, opacity: 0.14, depthWrite: false }));
+    const aviaryMat = this.res.trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, map: textures?.aviaryWire, alphaTest: 0.24, roughness: 0.52, metalness: 0.85, side: THREE.DoubleSide }));
     this.lanternGlowMat = this.res.trackMat(new THREE.MeshStandardMaterial({ color: 0xfffbeb, emissive: 0xfbbf24, emissiveIntensity: 1.65 }));
 
     const stoneParts: THREE.BufferGeometry[] = [];
+    const aviaryParts: THREE.BufferGeometry[] = [];
     const paverParts: THREE.BufferGeometry[] = [];
     const cedarParts: THREE.BufferGeometry[] = [];
     const ironParts: THREE.BufferGeometry[] = [];
@@ -49,7 +73,7 @@ export class ZooView {
     const glowParts: THREE.BufferGeometry[] = [];
 
     for (const w of ZOO_WALKWAYS) {
-      const g = new THREE.PlaneGeometry(w.w, w.d, Math.max(1, Math.ceil(w.w / 4)), Math.max(1, Math.ceil(w.d / 4)));
+      const g = scalePlaneUvs(new THREE.PlaneGeometry(w.w, w.d, Math.max(1, Math.ceil(w.w / 4)), Math.max(1, Math.ceil(w.d / 4))), w.w, w.d, 2.5);
       g.rotateX(-Math.PI / 2); g.translate(w.x, 0.03, w.z);
       paverParts.push(g);
     }
@@ -90,10 +114,21 @@ export class ZooView {
       const cx = (x1 + x2) * 0.5; const cz = (z1 + z2) * 0.5;
       const horiz = Math.abs(x2 - x1) > Math.abs(z2 - z1);
       const w = horiz ? len : 0.14; const d = horiz ? 0.14 : len;
-      if (e.fenceStyle === 'glass_predator' || e.fenceStyle === 'low_curb') {
+      if (e.fenceStyle === 'low_curb') {
+        pushBox(stoneParts, horiz ? len : 0.32, 0.36, horiz ? 0.32 : len, cx, 0.18, cz);
+        return;
+      }
+      if (e.fenceStyle === 'glass_predator') {
         pushBox(stoneParts, horiz ? len : 0.26, 0.4, horiz ? 0.26 : len, cx, 0.2, cz);
         pushBox(glassParts, horiz ? len : 0.06, 0.85, horiz ? 0.06 : len, cx, 0.82, cz);
         pushBox(ironParts, w, 0.07, d, cx, 1.28, cz);
+      } else if (e.fenceStyle === 'aviary_mesh') {
+        pushBox(stoneParts, horiz ? len : 0.28, 0.36, horiz ? 0.28 : len, cx, 0.18, cz);
+        const m = scalePlaneUvs(new THREE.PlaneGeometry(len, 5.84), len, 5.84, 0.5);
+        if (!horiz) m.rotateY(Math.PI * 0.5);
+        m.translate(cx, 3.28, cz);
+        aviaryParts.push(m);
+        pushBox(ironParts, w, 0.12, d, cx, 6.2, cz);
       } else {
         pushBox(cedarParts, w, 0.08, d, cx, 0.55, cz);
         pushBox(cedarParts, w, 0.08, d, cx, 1.08, cz);
@@ -107,30 +142,45 @@ export class ZooView {
     };
 
     for (const e of ZOO_ENCLOSURES) {
-      const gw = e.gate.width * 0.5;
+      const isAq = e.id === 'zoo_aquarium';
+      const gw = isAq ? 1.8 : e.gate.width * 0.5;
       pushSeg(e.minX, e.minZ, e.maxX, e.minZ, e);
-      if (e.gate.side === 's') { pushSeg(e.minX, e.maxZ, e.gate.x - gw, e.maxZ, e); pushSeg(e.gate.x + gw, e.maxZ, e.maxX, e.maxZ, e); }
+      if (e.gate.side === 's' || isAq) { pushSeg(e.minX, e.maxZ, e.gate.x - gw, e.maxZ, e); pushSeg(e.gate.x + gw, e.maxZ, e.maxX, e.maxZ, e); }
       else pushSeg(e.minX, e.maxZ, e.maxX, e.maxZ, e);
-      if (e.gate.side === 'w') { pushSeg(e.minX, e.minZ, e.minX, e.gate.z - gw, e); pushSeg(e.minX, e.gate.z + gw, e.minX, e.maxZ, e); }
+      if (e.gate.side === 'w' || isAq) { const wz = isAq ? 50.8 : e.gate.z; pushSeg(e.minX, e.minZ, e.minX, wz - gw, e); pushSeg(e.minX, wz + gw, e.minX, e.maxZ, e); }
       else pushSeg(e.minX, e.minZ, e.minX, e.maxZ, e);
-      if (e.gate.side === 'e') { pushSeg(e.maxX, e.minZ, e.maxX, e.gate.z - gw, e); pushSeg(e.maxX, e.gate.z + gw, e.maxX, e.maxZ, e); }
+      if (e.gate.side === 'e' || isAq) { const ez = isAq ? 50.8 : e.gate.z; pushSeg(e.maxX, e.minZ, e.maxX, ez - gw, e); pushSeg(e.maxX, ez + gw, e.maxX, e.maxZ, e); }
       else pushSeg(e.maxX, e.minZ, e.maxX, e.maxZ, e);
       if (e.fenceStyle === 'aviary_mesh') {
-        const w = e.maxX - e.minX; const cx = (e.minX + e.maxX) * 0.5;
+        const w = e.maxX - e.minX; const d = e.maxZ - e.minZ;
+        const cx = (e.minX + e.maxX) * 0.5; const cz = (e.minZ + e.maxZ) * 0.5;
         for (let z = e.minZ + 2; z < e.maxZ; z += 4.5) pushBox(ironParts, w, 0.12, 0.12, cx, 6.2, z);
+        const roof = scalePlaneUvs(new THREE.PlaneGeometry(w, d), w, d, 0.5);
+        roof.rotateX(-Math.PI * 0.5); roof.translate(cx, 6.22, cz);
+        aviaryParts.push(roof);
+        const overGate = scalePlaneUvs(new THREE.PlaneGeometry(gw * 2, 4.66), gw * 2, 4.66, 0.5);
+        overGate.rotateY(Math.PI * 0.5); overGate.translate(e.maxX, 3.87, e.gate.z);
+        aviaryParts.push(overGate);
       }
-      this.addKeeperGate(e, cedarMat, goldMat, e.fenceStyle === 'wood_rail' ? cedarParts : ironParts, goldParts);
+      if (!isAq) this.addKeeperGate(e, cedarMat, goldMat, e.fenceStyle === 'wood_rail' ? cedarParts : ironParts, goldParts);
     }
 
     flushMesh(this.group, this.res, paverParts, paverMat, false, true);
     flushMesh(this.group, this.res, stoneParts, stoneMat, true, true);
     flushMesh(this.group, this.res, cedarParts, cedarMat, true, true);
     flushMesh(this.group, this.res, ironParts, ironMat, true, true);
+    flushMesh(this.group, this.res, aviaryParts, aviaryMat, false, false, 0, true);
     flushMesh(this.group, this.res, bannerParts, bannerMat, true, true);
     flushMesh(this.group, this.res, goldParts, goldMat, false, false);
-    flushMesh(this.group, this.res, glowParts, this.lanternGlowMat, false, false);
-    flushMesh(this.group, this.res, glassParts, glassMat, false, false, 12);
-    populateZooHabitatProps(this.group, this.res);
+    flushMesh(this.group, this.res, glowParts, this.lanternGlowMat, false, false, 0, true);
+    flushMesh(this.group, this.res, glassParts, glassMat, false, false, 12, true);
+    this.instancedTrees.push(...populateZooHabitatProps(this.group, this.res, textures, palette));
+    this.skyAquarium = new ZooSkyAquarium(textures, palette);
+    this.group.add(this.skyAquarium.group);
+    this.aquariumSchool = new ZooAquariumSchool(_onAttachCsm);
+    this.group.add(this.aquariumSchool.group);
+    this.aquariumBubbles = createZooAquariumBubbles();
+    this.group.add(this.aquariumBubbles.group);
   }
 
   private addKeeperGate(e: ZooEnclosureDef, cedar: THREE.Material, gold: THREE.Material, postParts: THREE.BufferGeometry[], goldParts: THREE.BufferGeometry[]): void {
@@ -149,14 +199,27 @@ export class ZooView {
   }
 
   public update(timeSec: number, px = 0, pz = 0, npcs: readonly NpcPersonSnapshot[] = []): void {
+    const dt = this.lastTimeSec < 0 ? 0.016 : Math.min(0.05, Math.max(0.001, timeSec - this.lastTimeSec));
+    this.lastTimeSec = timeSec;
+    this.skyAquarium.update(timeSec, dt, px, pz);
+    this.aquariumSchool.update(timeSec, px, pz);
+    const aqDistSq = (px + 57) ** 2 + (pz - 49) ** 2;
+    this.aquariumBubbles.update(dt, aqDistSq, true);
     this.lanternGlowMat.emissiveIntensity = 1.55 + Math.sin(timeSec * 2.1) * 0.15;
     for (const gt of this.gates) {
-      let open = Math.hypot(px - gt.x, pz - gt.z) < 3.4;
-      if (!open) for (const n of npcs) if (Math.hypot(n.x - gt.x, n.z - gt.z) < 3.0) { open = true; break; }
+      let open = (px - gt.x) ** 2 + (pz - gt.z) ** 2 < 11.56;
+      if (!open) for (const n of npcs) if ((n.x - gt.x) ** 2 + (n.z - gt.z) ** 2 < 9.0) { open = true; break; }
       gt.angle += ((open ? gt.openAngle : 0) - gt.angle) * 0.14;
       gt.pivot.rotation.y = gt.angle;
     }
   }
 
-  public dispose(): void { this.res.dispose(); }
+  public dispose(): void {
+    this.skyAquarium.dispose();
+    this.aquariumSchool.dispose();
+    this.aquariumBubbles.dispose();
+    for (const m of this.instancedTrees) m.dispose();
+    this.instancedTrees.length = 0;
+    this.res.dispose();
+  }
 }

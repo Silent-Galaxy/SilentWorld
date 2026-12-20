@@ -1,10 +1,23 @@
+import {
+  ZOO_AQUARIUM_TANK, ZOO_BOUNDS, ZOO_CORAL_LAGOON, ZOO_FROG_PALUDARIUM, ZOO_FROG_PROPS,
+  ZOO_LILY_PADS, ZOO_REEF_BASIN, ZOO_REEF_ROCKS, ZOO_TANK_ROCKS, zooGroundHeight, zooWaterHeight,
+  type ZooObstacleSpot
+} from './ZooAquariumLayout.ts';
+import { getShelterWallBoxes, ZOO_SHELTERS, type ZooShelterDef, type ZooShelterStyle } from './ZooShelters.ts';
+
+export {
+  ZOO_AQUARIUM_TANK, ZOO_BOUNDS, ZOO_CORAL_LAGOON, ZOO_FROG_PALUDARIUM, ZOO_FROG_PROPS,
+  ZOO_LILY_PADS, ZOO_REEF_BASIN, ZOO_REEF_ROCKS, ZOO_SHELTERS, ZOO_TANK_ROCKS,
+  zooGroundHeight, zooWaterHeight, type ZooObstacleSpot, type ZooShelterDef, type ZooShelterStyle
+};
+
 export type ZooBiome = 'savanna' | 'forest' | 'alpine' | 'autumn' | 'meadow' | 'mud' | 'aquatic';
 export type ZooFenceStyle = 'glass_predator' | 'wood_rail' | 'low_curb' | 'aviary_mesh';
 
 export interface ZooSolidSpot { readonly x: number; readonly z: number; readonly r: number; }
 export interface ZooSolidBox { readonly minX: number; readonly maxX: number; readonly minZ: number; readonly maxZ: number; }
 export interface ZooBoulderDef { readonly x: number; readonly z: number; readonly scale: number; }
-export interface ZooTreeDef { readonly x: number; readonly z: number; readonly kind: 'acacia' | 'pine' | 'broadleaf' | 'autumn'; }
+export interface ZooTreeDef { readonly x: number; readonly z: number; readonly kind: 'acacia' | 'pine' | 'broadleaf' | 'autumn'; readonly rotY?: number; readonly scale?: number; }
 export interface ZooGateDef { readonly side: 'w' | 'e' | 's'; readonly x: number; readonly z: number; readonly width: number; }
 
 export interface ZooEnclosureDef {
@@ -20,11 +33,9 @@ export interface ZooEnclosureDef {
 
 export interface ZooBox { readonly id: string; readonly x: number; readonly y: number; readonly z: number; readonly w: number; readonly h: number; readonly d: number; }
 
-export const ZOO_BOUNDS = { minX: -105, maxX: -16, minZ: 38, maxZ: 110, centerX: -60.5, centerZ: 74 } as const;
-export const ZOO_AQUARIUM_TANK = { minX: -64.5, maxX: -49.5, minZ: 40.5, maxZ: 48.8, cx: -57, cz: 44.65, waterY: 1.15 } as const;
-export const ZOO_FROG_POOL = { minX: -64.5, maxX: -49.5, minZ: 51.5, maxZ: 57.5, cx: -57, cz: 54.5, waterY: 0.14 } as const;
 export const ZOO_AVIARY_PERCHES: readonly (readonly [number, number, number])[] = [
-  [-101.5, 4.4, 43.0], [-94.5, 3.8, 43.5], [-98.0, 5.1, 49.0], [-101.5, 3.6, 54.5], [-94.5, 4.2, 54.0], [-98.0, 2.9, 45.0]
+  [-102.0, 4.4, 42.5], [-94.0, 3.8, 43.0], [-98.0, 5.1, 48.5], [-102.0, 3.5, 54.5],
+  [-94.0, 4.2, 54.0], [-98.0, 2.8, 44.5], [-94.5, 4.9, 49.0], [-101.5, 3.1, 50.0]
 ];
 export const ZOO_WALKWAYS: readonly { readonly x: number; readonly z: number; readonly w: number; readonly d: number }[] = [
   { x: -60.5, z: 63, w: 89, d: 6 }, { x: -41, z: 74, w: 6, d: 72 }, { x: -72, z: 74, w: 4, d: 72 },
@@ -61,7 +72,7 @@ function makeEnc(r: RawEncInput): ZooEnclosureDef {
   }
   for (const t of trees) solidSpots.push({ x: t.x, z: t.z, r: 0.44 });
   if (r.waterBowlR > 0) solidSpots.push({ x: r.waterLookAt[0], z: r.waterLookAt[1], r: r.waterBowlR * 1.15 + 0.16 });
-  const solidBoxes: ZooSolidBox[] = [...(r.extraBoxes ?? [])];
+  const solidBoxes: ZooSolidBox[] = [...(r.extraBoxes ?? []), ...getShelterWallBoxes(ZOO_SHELTERS[r.id])];
   if (r.foodSize[0] > 0 && r.foodSize[1] > 0) {
     solidBoxes.push({
       minX: r.foodLookAt[0] - r.foodSize[0] * 0.5, maxX: r.foodLookAt[0] + r.foodSize[0] * 0.5,
@@ -100,7 +111,10 @@ export const ZOO_ENCLOSURES: readonly ZooEnclosureDef[] = [
     id: 'zoo_aquarium', minX: -70, maxX: -44, minZ: 38, maxZ: 60, biome: 'aquatic', fenceStyle: 'low_curb', gateSide: 's',
     waterLookAt: [-57.0, 54.5], waterBowlR: 0, foodLookAt: [-53.0, 54.5], foodSize: [0, 0],
     restPos: [-61.0, 54.5], lookoutPos: [-57.0, 56.5], lookoutLookAt: [-57.0, 60.5],
-    extraBoxes: [{ minX: ZOO_AQUARIUM_TANK.minX, maxX: ZOO_AQUARIUM_TANK.maxX, minZ: ZOO_AQUARIUM_TANK.minZ, maxZ: ZOO_AQUARIUM_TANK.maxZ }]
+    extraBoxes: [
+      { minX: ZOO_AQUARIUM_TANK.minX, maxX: ZOO_AQUARIUM_TANK.maxX, minZ: ZOO_AQUARIUM_TANK.minZ, maxZ: ZOO_AQUARIUM_TANK.maxZ },
+      { minX: ZOO_CORAL_LAGOON.minX, maxX: ZOO_CORAL_LAGOON.maxX, minZ: ZOO_CORAL_LAGOON.minZ, maxZ: ZOO_CORAL_LAGOON.maxZ }
+    ]
   }),
   makeEnc({
     id: 'zoo_bears', minX: -87, maxX: -74, minZ: 38, maxZ: 60, biome: 'alpine', fenceStyle: 'glass_predator', gateSide: 'e',
@@ -118,7 +132,7 @@ export const ZOO_ENCLOSURES: readonly ZooEnclosureDef[] = [
     id: 'zoo_wolves', minX: -70, maxX: -44, minZ: 66, maxZ: 86, biome: 'forest', fenceStyle: 'glass_predator', gateSide: 'e',
     waterLookAt: [-48.2, 82.5], waterBowlR: 1.3, foodLookAt: [-65.5, 82.2], foodSize: [1.3, 0.75],
     restPos: [-57.5, 71.5], lookoutPos: [-48.5, 70.0], lookoutLookAt: [-43.5, 65.5],
-    boulders: [{ x: -58.0, z: 75.5, scale: 1.15 }], trees: [{ x: -64.0, z: 72.0, kind: 'pine' }]
+    boulders: [{ x: -58.0, z: 75.5, scale: 1.15 }], trees: [{ x: -64.0, z: 72.0, kind: 'pine' }, { x: -64.94, z: 79.36, kind: 'broadleaf', rotY: -0.9 }]
   }),
   makeEnc({
     id: 'zoo_foxes', minX: -87, maxX: -74, minZ: 66, maxZ: 86, biome: 'autumn', fenceStyle: 'wood_rail', gateSide: 'e',
@@ -135,8 +149,7 @@ export const ZOO_ENCLOSURES: readonly ZooEnclosureDef[] = [
   makeEnc({
     id: 'zoo_rabbits', minX: -70, maxX: -44, minZ: 90, maxZ: 110, biome: 'meadow', fenceStyle: 'wood_rail', gateSide: 'e',
     waterLookAt: [-48.5, 106.5], waterBowlR: 0.95, foodLookAt: [-64.5, 93.8], foodSize: [1.3, 0.85],
-    restPos: [-56.0, 96.0], lookoutPos: [-48.5, 93.5], lookoutLookAt: [-43.5, 89.5],
-    extraBoxes: [{ minX: -57.7, maxX: -56.3, minZ: 99.95, maxZ: 101.05 }]
+    restPos: [-56.0, 96.0], lookoutPos: [-48.5, 93.5], lookoutLookAt: [-43.5, 89.5]
   }),
   makeEnc({
     id: 'zoo_pigs', minX: -87, maxX: -74, minZ: 90, maxZ: 110, biome: 'mud', fenceStyle: 'wood_rail', gateSide: 'e',
@@ -168,28 +181,21 @@ function buildZooColliderBoxes(): ZooBox[] {
   for (const e of ZOO_ENCLOSURES) {
     const w = e.maxX - e.minX; const d = e.maxZ - e.minZ;
     const cx = (e.minX + e.maxX) * 0.5; const cz = (e.minZ + e.maxZ) * 0.5;
-    const h = e.fenceStyle === 'low_curb' ? 1.15 : 1.35;
+    const isAq = e.id === 'zoo_aquarium';
+    const h = isAq ? 0.36 : 1.35;
     const cy = h * 0.5;
     boxes.push({ id: `${e.id}_n`, x: cx, y: cy, z: e.minZ + 0.14, w, h, d: 0.28 });
-    if (e.gate.side === 's') pushSplitWall(boxes, `${e.id}_s`, true, e.maxZ - 0.14, e.minX, e.maxX, e.gate.x, e.gate.width, h);
+    if (e.gate.side === 's' || isAq) pushSplitWall(boxes, `${e.id}_s`, true, e.maxZ - 0.14, e.minX, e.maxX, e.gate.x, isAq ? 3.6 : e.gate.width, h);
     else boxes.push({ id: `${e.id}_s`, x: cx, y: cy, z: e.maxZ - 0.14, w, h, d: 0.28 });
-    if (e.gate.side === 'w') pushSplitWall(boxes, `${e.id}_w`, false, e.minX + 0.14, e.minZ, e.maxZ, e.gate.z, e.gate.width, h);
+    if (e.gate.side === 'w' || isAq) pushSplitWall(boxes, `${e.id}_w`, false, e.minX + 0.14, e.minZ, e.maxZ, isAq ? 50.8 : e.gate.z, isAq ? 3.6 : e.gate.width, h);
     else boxes.push({ id: `${e.id}_w`, x: e.minX + 0.14, y: cy, z: cz, w: 0.28, h, d });
-    if (e.gate.side === 'e') pushSplitWall(boxes, `${e.id}_e`, false, e.maxX - 0.14, e.minZ, e.maxZ, e.gate.z, e.gate.width, h);
+    if (e.gate.side === 'e' || isAq) pushSplitWall(boxes, `${e.id}_e`, false, e.maxX - 0.14, e.minZ, e.maxZ, isAq ? 50.8 : e.gate.z, isAq ? 3.6 : e.gate.width, h);
     else boxes.push({ id: `${e.id}_e`, x: e.maxX - 0.14, y: cy, z: cz, w: 0.28, h, d });
   }
-  boxes.push({ id: 'zoo_tank_solid', x: ZOO_AQUARIUM_TANK.cx, y: 0.65, z: ZOO_AQUARIUM_TANK.cz, w: ZOO_AQUARIUM_TANK.maxX - ZOO_AQUARIUM_TANK.minX, h: 1.3, d: ZOO_AQUARIUM_TANK.maxZ - ZOO_AQUARIUM_TANK.minZ });
+  boxes.push({ id: 'zoo_tank_solid', x: ZOO_AQUARIUM_TANK.cx, y: 1.25, z: ZOO_AQUARIUM_TANK.cz, w: ZOO_AQUARIUM_TANK.maxX - ZOO_AQUARIUM_TANK.minX, h: 2.5, d: ZOO_AQUARIUM_TANK.maxZ - ZOO_AQUARIUM_TANK.minZ });
+  boxes.push({ id: 'zoo_reef_solid', x: ZOO_REEF_BASIN.cx, y: 0.45, z: ZOO_REEF_BASIN.cz, w: ZOO_REEF_BASIN.maxX - ZOO_REEF_BASIN.minX, h: 0.9, d: ZOO_REEF_BASIN.maxZ - ZOO_REEF_BASIN.minZ });
+  boxes.push({ id: 'zoo_frog_solid', x: ZOO_FROG_PALUDARIUM.cx, y: 0.62, z: ZOO_FROG_PALUDARIUM.cz, w: ZOO_FROG_PALUDARIUM.maxX - ZOO_FROG_PALUDARIUM.minX, h: 1.24, d: ZOO_FROG_PALUDARIUM.maxZ - ZOO_FROG_PALUDARIUM.minZ });
   return boxes;
 }
 
 export const ZOO_COLLIDER_BOXES: readonly ZooBox[] = buildZooColliderBoxes();
-
-export function zooGroundHeight(x: number, z: number): number {
-  return x >= ZOO_BOUNDS.minX && x <= ZOO_BOUNDS.maxX && z >= ZOO_BOUNDS.minZ && z <= ZOO_BOUNDS.maxZ ? 0.02 : 0.0;
-}
-
-export function zooWaterHeight(x: number, z: number): number | null {
-  if (x >= ZOO_AQUARIUM_TANK.minX && x <= ZOO_AQUARIUM_TANK.maxX && z >= ZOO_AQUARIUM_TANK.minZ && z <= ZOO_AQUARIUM_TANK.maxZ) return ZOO_AQUARIUM_TANK.waterY;
-  if (x >= ZOO_FROG_POOL.minX && x <= ZOO_FROG_POOL.maxX && z >= ZOO_FROG_POOL.minZ && z <= ZOO_FROG_POOL.maxZ) return ZOO_FROG_POOL.waterY;
-  return null;
-}

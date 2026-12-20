@@ -32,13 +32,29 @@ export function patchVertexCurvature(vertexShader: string): string {
 }
 
 export function applyWorldCurvature<T extends THREE.Material>(material: T): T {
-  material.customProgramCacheKey = () => 'world_curve_v2';
-  material.onBeforeCompile = (shader) => {
+  const prevCompile = material.onBeforeCompile;
+  const prevKey = material.customProgramCacheKey;
+  material.customProgramCacheKey = () => `${prevKey ? prevKey.call(material) + '|' : ''}world_curve_v2`;
+  material.onBeforeCompile = (shader, renderer) => {
+    prevCompile?.call(material, shader, renderer);
     shader.uniforms.uCamPos = CURVE_UNIFORMS.uCamPos;
     shader.uniforms.uPlanetRadius = CURVE_UNIFORMS.uPlanetRadius;
     shader.vertexShader = patchVertexCurvature(shader.vertexShader);
   };
   return material;
+}
+
+export function ensureObjectWorldCurvature(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
+    for (const m of mats) {
+      if (!m.userData.worldCurved) {
+        m.userData.worldCurved = true;
+        applyWorldCurvature(m);
+      }
+    }
+  });
 }
 
 export function attachCsmToMaterial(csm: CSM, material: THREE.Material): void {
@@ -63,10 +79,10 @@ export function attachCsmToMaterial(csm: CSM, material: THREE.Material): void {
 }
 
 const SHADOW_PRESET_MAP: Record<Exclude<ShadowQuality, 'off'>, { size: number; maxFar: number; fade: boolean }> = {
-  low: { size: 512, maxFar: 56, fade: false },
-  medium: { size: 512, maxFar: 72, fade: false },
-  high: { size: 1024, maxFar: 104, fade: true },
-  ultra: { size: 2048, maxFar: 136, fade: true }
+  low: { size: 512, maxFar: 40, fade: false },
+  medium: { size: 512, maxFar: 54, fade: false },
+  high: { size: 1024, maxFar: 92, fade: true },
+  ultra: { size: 2048, maxFar: 128, fade: true }
 };
 
 export function configureCsmQuality(csm: CSM, quality: ShadowQuality): void {

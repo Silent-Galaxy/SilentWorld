@@ -1,7 +1,25 @@
 import { smoothstep } from '../../core/MathUtils.ts';
+import { ALPINE_MARSH, sampleAlpineMountain } from './AlpineMountainData.ts';
 import { fbm2D } from './Noise2D.ts';
 import { WORLD_CONFIG, type SurfaceType } from './WorldConfig.ts';
 import { ROAD_SEGMENTS, SURFACE_ZONES, type SurfaceZone } from './data/SurfaceZones.ts';
+
+const ROAD_BOUNDS = ROAD_SEGMENTS.map((r) => {
+  const pad = r.width * 0.5 + 16;
+  return {
+    minX: Math.min(r.x1, r.x2) - pad, maxX: Math.max(r.x1, r.x2) + pad,
+    minZ: Math.min(r.z1, r.z2) - pad, maxZ: Math.max(r.z1, r.z2) + pad
+  };
+});
+
+const ZONE_BOUNDS = SURFACE_ZONES.map((z) => {
+  const heightSpan = z.surface === 'sand' ? 24 : 16;
+  const feather = z.surface === 'sand' ? 22 : z.surface === 'mud' ? 12 : 1.6;
+  const span = Math.max(heightSpan, feather);
+  const hw = (z.shape === 'circle' ? (z.radius ?? 20) : (z.width ?? 20) * 0.5) + span;
+  const hd = (z.shape === 'circle' ? (z.radius ?? 20) : (z.depth ?? 20) * 0.5) + span;
+  return { heightSpan, feather, minX: z.x - hw, maxX: z.x + hw, minZ: z.z - hd, maxZ: z.z + hd };
+});
 
 export interface TerrainSample {
   readonly height: number;
@@ -92,39 +110,45 @@ function evalTerrainCore(x: number, z: number, includeWeights: boolean): Terrain
     : 0;
 
   let height = sampleMacroHeight(x, z) + detailNoise;
-  const peakRock = smoothstep(18, 32, height) * 0.72;
-  let wGrass = 1 - peakRock;
-  let wSand = 0;
-  let wMud = 0;
-  let wCobble = 0;
-  let wConcrete = peakRock;
-  let surface: SurfaceType = peakRock > 0.5 ? 'concrete' : 'grass';
+  const alpine = sampleAlpineMountain(x, z, height);
+  if (alpine.hasOverride) height = alpine.height;
+  const peakRock = Math.max(smoothstep(18, 32, height) * 0.72, alpine.rockMask, alpine.snowMask * 0.92);
+  const isAlpineHigh = height > 20;
+  const lakeFade = isAlpineHigh ? 0 : 1 - smoothstep(ALPINE_MARSH.waterY + 0.35, ALPINE_MARSH.waterY + 1.5, height);
+  const lakeFactor = alpine.marshMask * lakeFade;
+  // Reuse unused sand slot below 20m for the alpine lake beach/bed; above 20m it stores ski snow
+  let wSand = isAlpineHigh ? alpine.skiMask : Math.min(0.92, lakeFactor * 1.25);
+  let wMud = isAlpineHigh ? 0 : Math.min(1 - wSand, Math.max(0, lakeFactor - 0.65) * 0.75);
+  let wCobble = isAlpineHigh ? alpine.roadMask : 0;
+  const alpineExtra = Math.min(1, wSand + wMud + wCobble);
+  let wGrass = Math.max(0, (1 - peakRock) * (1 - alpineExtra));
+  let wConcrete = Math.max(0, peakRock * (1 - alpineExtra));
+  let surface: SurfaceType =
+    alpine.roadMask > 0.45 ? 'asphalt'
+      : alpine.skiMask > 0.4 ? 'mud'
+        : !isAlpineHigh && wSand > 0.42 ? 'sand'
+          : wMud > 0.35 ? 'mud'
+            : peakRock > 0.5 ? 'concrete' : 'grass';
   let zoneId: string | null = null;
 
-  for (const zone of SURFACE_ZONES) {
-    const heightSpan = zone.surface === 'sand' ? 24 : 16;
-    const feather = zone.surface === 'sand' ? 22 : zone.surface === 'mud' ? 12 : 1.6;
-    const maxReach = (zone.shape === 'circle' ? (zone.radius ?? 20) : Math.max(zone.width ?? 20, zone.depth ?? 20) * 0.5) + Math.max(heightSpan, feather);
-    if (Math.abs(x - zone.x) > maxReach || Math.abs(z - zone.z) > maxReach) continue;
-
+  for (let zi = 0; zi < SURFACE_ZONES.length; zi++) {
+    const zb = ZONE_BOUNDS[zi];
+    if (x < zb.minX || x > zb.maxX || z < zb.minZ || z > zb.maxZ) continue;
+    const zone = SURFACE_ZONES[zi];
     const signedDist = zoneDistance(x, z, zone);
     if (signedDist <= 0) {
       height = zone.flattenY;
       surface = zone.surface;
       zoneId = zone.id;
-    } else if (signedDist < heightSpan) {
-      height = zone.flattenY + (height - zone.flattenY) * smoothstep(0, heightSpan, signedDist);
+    } else if (signedDist < zb.heightSpan) {
+      height = zone.flattenY + (height - zone.flattenY) * smoothstep(0, zb.heightSpan, signedDist);
     }
 
     if (includeWeights) {
-      const zoneBlend = 1 - smoothstep(-0.5, feather, signedDist);
+      const zoneBlend = 1 - smoothstep(-0.5, zb.feather, signedDist);
       if (zoneBlend > 0.001) {
         const keep = 1 - zoneBlend;
-        wGrass *= keep;
-        wSand *= keep;
-        wMud *= keep;
-        wCobble *= keep;
-        wConcrete *= keep;
+        wGrass *= keep; wSand *= keep; wMud *= keep; wCobble *= keep; wConcrete *= keep;
         if (zone.surface === 'sand') wSand += zoneBlend;
         else if (zone.surface === 'mud') wMud += zoneBlend;
         else if (zone.surface === 'cobble') wCobble += zoneBlend;
@@ -139,7 +163,10 @@ function evalTerrainCore(x: number, z: number, includeWeights: boolean): Terrain
   let roadCenterX = 0;
   let roadCenterZ = 0;
   if (Math.abs(x) < 665 && Math.abs(z) < 665) {
-    for (const road of ROAD_SEGMENTS) {
+    for (let ri = 0; ri < ROAD_SEGMENTS.length; ri++) {
+      const rb = ROAD_BOUNDS[ri];
+      if (x < rb.minX || x > rb.maxX || z < rb.minZ || z > rb.maxZ) continue;
+      const road = ROAD_SEGMENTS[ri];
       const [cx, cz, dist] = closestPointOnSegment2D(x, z, road.x1, road.z1, road.x2, road.z2);
       const sd = dist - road.width * 0.5;
       if (sd < minSignedRoad) {

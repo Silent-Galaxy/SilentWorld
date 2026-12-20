@@ -1,18 +1,3 @@
-export const VERT_SKY = `
-varying vec3 vLocalPos;
-void main() {
-  vLocalPos = position;
-  vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  gl_Position = clip.xyww;
-}`;
-
-export const VERT_IBL = `
-varying vec3 vLocalPos;
-void main() {
-  vLocalPos = position;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}`;
-
 export const FRAG_SKY = `
 uniform vec3 uSunDir;
 uniform vec3 uMoonDir;
@@ -30,7 +15,10 @@ uniform float uStarIntensity;
 uniform float uMoonIntensity;
 uniform float uSpaceBlend;
 uniform float uTime;
+uniform float uSimpleClouds;
 uniform sampler2D uCloudTex;
+uniform float uUnderwater;
+uniform vec3 uUnderwaterTint;
 varying vec3 vLocalPos;
 
 float hgPhase(float cosTheta, float g) {
@@ -140,24 +128,54 @@ void main() {
     float threshold = 0.9 - uCloudCover * 0.72;
     float density = 0.0;
     if (cMain.r > threshold - 0.14) {
-      float cFine = texture2D(uCloudTex, detailUv).g;
+      float cFine = uSimpleClouds > 0.5 ? 0.85 : texture2D(uCloudTex, detailUv).g;
       float shape = cMain.r - (1.0 - cMain.g) * 0.14 - (1.0 - cFine) * 0.1;
       density = smoothstep(threshold, threshold + 0.24, shape);
     }
     if (density > 0.004) {
-      vec2 stepUv = sDir.xz;
-      float sn1 = texture2D(uCloudTex, cumUv + stepUv * 0.016).r;
-      float sn2 = texture2D(uCloudTex, cumUv + stepUv * 0.038).r;
-      float occ = (smoothstep(threshold, threshold + 0.23, sn1) + smoothstep(threshold, threshold + 0.23, sn2)) * 0.5;
-      float beer = exp(-occ * 2.35);
-      float powder = 1.0 - exp(-occ * 4.5);
-      float trans = clamp(mix(beer, beer * powder * 2.0, 0.48), 0.08, 1.0);
-      float silver = hgPhase(cosSun, 0.75) * (0.42 + 0.38 * uSunsetGlow) * (1.0 - density * 0.45);
+      float trans = 0.72;
+      float silver = 0.0;
+      if (uSimpleClouds < 0.5) {
+        vec2 stepUv = sDir.xz;
+        float sn1 = texture2D(uCloudTex, cumUv + stepUv * 0.016).r;
+        float sn2 = texture2D(uCloudTex, cumUv + stepUv * 0.038).r;
+        float occ = (smoothstep(threshold, threshold + 0.23, sn1) + smoothstep(threshold, threshold + 0.23, sn2)) * 0.5;
+        float beer = exp(-occ * 2.35);
+        float powder = 1.0 - exp(-occ * 4.5);
+        trans = clamp(mix(beer, beer * powder * 2.0, 0.48), 0.08, 1.0);
+        silver = hgPhase(cosSun, 0.75) * (0.42 + 0.38 * uSunsetGlow) * (1.0 - density * 0.45);
+      } else {
+        trans = clamp(1.0 - density * 0.55, 0.28, 1.0);
+      }
       vec3 litCol = min(uCloudColor * (0.85 + 0.34 * trans) + uSunColor * silver, vec3(1.15));
       vec3 cCol = mix(uCloudShade, litCol, trans);
       cCol = mix(uHorizonColor, cCol, smoothstep(0.01, 0.26, dir.y));
       col = mix(col, cCol, density * 0.95 * horizonFade);
     }
+  }
+
+  if (uUnderwater > 0.005) {
+    float upT = clamp(dir.y, -1.0, 1.0);
+    vec3 abyss = uUnderwaterTint * 0.32;
+    vec3 midOcean = uUnderwaterTint * 0.92;
+    vec3 topCyan = mix(uUnderwaterTint * 1.24, uZenithColor, 0.65);
+    vec3 uwCol = upT < 0.0
+      ? mix(midOcean, abyss, smoothstep(0.0, -0.78, upT))
+      : mix(midOcean, topCyan, smoothstep(0.0, 0.66, upT));
+
+    float angAz = atan(dir.z, dir.x);
+    float ray1 = texture2D(uCloudTex, vec2(angAz * 0.42 + uTime * 0.012, dir.y * 0.25 - uTime * 0.025)).r;
+    float ray2 = texture2D(uCloudTex, vec2(angAz * 0.78 - uTime * 0.016, dir.y * 0.35 + uTime * 0.018)).g;
+    float godRays = pow(clamp(ray1 * 0.6 + ray2 * 0.4, 0.0, 1.0), 2.1);
+    float rayBand = smoothstep(-0.24, 0.35, upT) * (1.0 - smoothstep(0.72, 0.99, upT));
+    vec2 dirXZ = dir.xz + vec2(0.0001);
+    vec2 sXZ = sDir.xz + vec2(0.0001);
+    float sunFocus = 0.42 + 0.58 * pow(max(0.0, dot(normalize(dirXZ), normalize(sXZ))), 2.0);
+    uwCol += mix(uUnderwaterTint * 1.45, vec3(0.58, 0.94, 1.0), 0.55) * godRays * rayBand * sunFocus * 0.66 * sunVis;
+
+    float snellFallback = smoothstep(0.64, 0.88, upT + (ray1 - 0.5) * 0.14);
+    uwCol = mix(uwCol, mix(topCyan, vec3(0.84, 0.97, 1.0), 0.42) * mix(0.28, 1.15, sunVis), snellFallback * 0.58);
+    col = mix(col, uwCol, uUnderwater);
   }
 
   gl_FragColor = vec4(col, 1.0);

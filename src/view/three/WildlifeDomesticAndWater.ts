@@ -1,9 +1,12 @@
 import { sampleTerrain } from '../../model/world/TerrainSampler.ts';
 import type { WorldSnapshot } from '../../model/world/WorldModel.ts';
 import { findLakeShorePoint, LAKE_CENTER } from './WildlifePerches.ts';
+import * as THREE from 'three';
 import { playSafe, STABLE_HAY_POS, STABLE_TROUGH_POS, type ManagedAnimal } from './WildlifeTypes.ts';
 
-export function tickSwimmerOrReptile(c: ManagedAnimal, dt: number): void {
+const wildSnakeLook = new THREE.Vector3();
+
+export function tickSwimmerOrReptile(c: ManagedAnimal, snap: WorldSnapshot, dt: number): void {
   const a = c.animal;
   if (!a || c.lifeState === 'dead') return;
 
@@ -40,16 +43,34 @@ export function tickSwimmerOrReptile(c: ManagedAnimal, dt: number): void {
       }
       c.timer = 3.2 + (c.seed % 3);
     } else {
-      if (Math.sin(c.phase) > 0.4) {
-        c.actionLockTimer = 3.5;
-        playSafe(a, 'coil');
+      const dPlayer = Math.hypot(snap.x - a.position.x, snap.z - a.position.z);
+      if (dPlayer < 8.5) {
+        a.stop();
+        wildSnakeLook.set(snap.x, snap.y + 1.1, snap.z);
+        a.lookAt(wildSnakeLook);
+        c.actionLockTimer = dPlayer < 4.5 ? 2.2 : 3.8;
+        void a.play(dPlayer < 4.5 ? 'strike' : 'sit', dPlayer < 4.5 ? { target: wildSnakeLook } : undefined).catch(() => undefined);
+        c.timer = 4.5;
       } else {
         const sx = c.homeX + Math.cos(c.phase) * c.roamRadius;
         const sz = c.homeZ + Math.sin(c.phase * 1.3) * c.roamRadius;
-        c.target.set(sx, sampleTerrain(sx, sz).height, sz);
-        a.moveTo(c.target, { speed: a.gears.walk ?? 1.3 });
+        const roll = Math.abs(Math.sin(c.phase * 2.1 + c.seed));
+        if (roll < 0.25) {
+          c.actionLockTimer = 5.2;
+          playSafe(a, 'coil');
+        } else if (roll < 0.45) {
+          c.actionLockTimer = 5.5;
+          playSafe(a, 'lie');
+        } else if (roll < 0.58) {
+          c.actionLockTimer = 4.2;
+          playSafe(a, 'eat');
+        } else {
+          a.lookAt(null);
+          c.target.set(sx, sampleTerrain(sx, sz).height, sz);
+          a.moveTo(c.target, { speed: a.gears.slither ?? a.gears.crawl ?? 0.58 });
+        }
+        c.timer = 4.5 + (c.seed % 4);
       }
-      c.timer = 4.0 + (c.seed % 4);
     }
   }
   a.update(dt);

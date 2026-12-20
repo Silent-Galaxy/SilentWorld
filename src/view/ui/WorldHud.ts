@@ -44,6 +44,13 @@ export class WorldHud {
   private lastMountKind = '';
   private lastLang = '';
   private lastHintKey = '';
+  private lastClockStr = '';
+  private lastCoordsStr = '';
+  private lastZoneStr = '';
+  private lastSurfStr = '';
+  private lastModeStr = '';
+  private lastPerfStr = '';
+  private lastPromptKey = '';
 
   constructor(container: HTMLElement, actions: WorldHudActions) {
     this.root = document.createElement('div');
@@ -133,12 +140,12 @@ export class WorldHud {
     const modeChanged = snap.mountKind !== this.lastMountKind || langMgr.lang !== this.lastLang;
     const t = langMgr.t;
 
-    if (modeChanged || now - this.lastGaugeMs >= 66) {
+    if (modeChanged || now - this.lastGaugeMs >= 80) {
       this.lastGaugeMs = now;
       this.gaugeHud.update(snap.activeVehicle, langMgr);
       this.horseHud.update(snap.activeHorse, langMgr);
     }
-    if (!modeChanged && now - this.lastPanelMs < 130) return;
+    if (!modeChanged && now - this.lastPanelMs < 200) return;
     this.lastPanelMs = now;
     this.lastMountKind = snap.mountKind;
 
@@ -174,22 +181,37 @@ export class WorldHud {
               ? t.modeFly
               : t.postures[snap.explorerPosture] ?? t.modeWalk;
 
-    this.clockEl.textContent = `${formatWorldClock(snap.timeHours)} · ${snap.timeOfDay.toUpperCase()}`;
-    this.coordsVal.textContent = `${snap.x.toFixed(1)}, ${snap.y.toFixed(1)}, ${snap.z.toFixed(1)}`;
-    this.zoneVal.textContent = getZoneDisplayName(snap.zoneId, langMgr.lang);
-    this.surfVal.textContent = t.surfaces[snap.surface] ?? snap.surface;
-    this.modeVal.textContent = `${modeBase} (${snap.speed.toFixed(1)} m/s)`;
-    this.perfVal.textContent = `${fps} FPS · ${stats.drawCalls} DC`;
+    const clockStr = `${formatWorldClock(snap.timeHours)} · ${snap.timeOfDay.toUpperCase()}`;
+    const coordsStr = `${snap.x.toFixed(1)}, ${snap.y.toFixed(1)}, ${snap.z.toFixed(1)}`;
+    const zoneStr = getZoneDisplayName(snap.zoneId, langMgr.lang);
+    const surfStr = t.surfaces[snap.surface] ?? snap.surface;
+    const modeStr = `${modeBase} (${snap.speed.toFixed(1)} m/s)`;
+    const perfStr = `${fps} FPS · ${stats.drawCalls} DC`;
+    if (clockStr !== this.lastClockStr) { this.lastClockStr = clockStr; this.clockEl.textContent = clockStr; }
+    if (coordsStr !== this.lastCoordsStr) { this.lastCoordsStr = coordsStr; this.coordsVal.textContent = coordsStr; }
+    if (zoneStr !== this.lastZoneStr) { this.lastZoneStr = zoneStr; this.zoneVal.textContent = zoneStr; }
+    if (surfStr !== this.lastSurfStr) { this.lastSurfStr = surfStr; this.surfVal.textContent = surfStr; }
+    if (modeStr !== this.lastModeStr) { this.lastModeStr = modeStr; this.modeVal.textContent = modeStr; }
+    if (perfStr !== this.lastPerfStr) { this.lastPerfStr = perfStr; this.perfVal.textContent = perfStr; }
 
+    let promptStr = '';
     if (snap.nearbyMountLabel) {
       const lbl = langMgr.lang === 'fa' ? snap.nearbyMountLabel.fa : snap.nearbyMountLabel.en;
-      this.promptEl.textContent = `${t.pressEToEnter} ${lbl}`;
-      this.promptEl.style.display = 'block';
+      const feedHint = snap.nearFeedHorse ? (langMgr.lang === 'fa' ? ' · H: غذا دادن با دست' : ' · H: Hand-Feed') : '';
+      promptStr = `${t.pressEToEnter} ${lbl}${feedHint}`;
+    } else if (snap.nearFeedHorse) {
+      promptStr = langMgr.lang === 'fa' ? 'کلید H برای غذا دادن با دست به اسب' : 'Press H to feed horse';
     } else if (snap.nearWardrobe) {
-      this.promptEl.textContent = t.pressEToChangeClothes;
-      this.promptEl.style.display = 'block';
-    } else {
-      this.promptEl.style.display = 'none';
+      promptStr = t.pressEToChangeClothes;
+    }
+    if (promptStr !== this.lastPromptKey) {
+      this.lastPromptKey = promptStr;
+      if (promptStr) {
+        this.promptEl.textContent = promptStr;
+        this.promptEl.style.display = 'block';
+      } else {
+        this.promptEl.style.display = 'none';
+      }
     }
   }
 }

@@ -8,7 +8,9 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "skins:ara": "node scripts/build-npc-skins.mjs"
+    "skins:ara": "node scripts/build-npc-skins.mjs",
+    "map:sync": "node scripts/sync-world-map.mjs",
+    "map:check": "node scripts/sync-world-map.mjs --check"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
