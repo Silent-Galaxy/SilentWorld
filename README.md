@@ -345,7 +345,9 @@ powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1
 ```
 
 ### ⚡ VS Code Quick Commands (Run, Build & Troubleshoot)
-Open the integrated terminal in **VS Code** (`Ctrl + ~` or **Terminal → New Terminal**):
+- **Easiest 1-Click Run (No Typing!)**: Open VS Code **Explorer** (`Ctrl + Shift + E`) → expand **`NPM SCRIPTS`** at the bottom → click **▶** next to **`dev`** (auto-opens `http://localhost:5173` with instant hot reload).
+- **Or via VS Code Integrated Terminal** (`Ctrl + ~` or **Terminal → New Terminal**):
+
 
 | Goal | Command | Notes |
 | :--- | :--- | :--- |
@@ -357,6 +359,8 @@ Open the integrated terminal in **VS Code** (`Ctrl + ~` or **Terminal → New Te
 | **Deploy Online (Cloudflare)** | `npx wrangler deploy` | Uploads `dist/` to Cloudflare Workers (`npx wrangler login` once if needed) |
 
 **Fast Error-Hunting Tips in VS Code:**
+- **Save Tokens in AI Chats**: Use `npm run dev` while testing changes live; only paste the exact red error lines from `npm run typecheck` or Browser Console (`F12`), never full Vite chunk lists.
+
 - **Code / Type Errors**: Run `npm run typecheck` (or open VS Code **Problems** panel with `Ctrl + Shift + M`), then paste the exact error lines to your AI chat.
 - **Runtime / 3D Visual Bugs**: Open Browser DevTools (`F12` → **Console**), and press **`Shift+C`** / **`Alt+C`** in-game to copy live rig/position JSON for the AI.
 - **Map Out-of-Sync Error**: Run `npm run map:sync` followed by `npm run map:check`.
@@ -541,7 +545,9 @@ export function sampleCustomMountain(x: number, z: number, baseHeight: number) {
    بعد از تنظیم مختصات یا اضافه کردن سطح صاف در `SurfaceZones.ts`، دستور `npm run map:sync` را بزنید و با نقشه **`M`** و حالت پرواز **`F`** مستقیم روی قله جدید فرود بیایید!
 
 ### ⚡ دستورات ساده اجرا، بیلد و اروریابی سریع در VS Code
-در **VS Code** ترمینال را با کلید **`Ctrl + ~`** باز کنید و هر کدام از دستورهای زیر را بزنید:
+- **راحت‌ترین روش با یک کلیک (بدون تایپ!):** در نوار چپ **VS Code** وارد **Explorer** (`Ctrl + Shift + E`) شوید، پایین صفحه بخش **`NPM SCRIPTS`** را باز کنید و دکمه **▶** کنار **`dev`** را بزنید تا بازی خودکار روی `http://localhost:5173` باز شود.
+- **یا از ترمینال VS Code (`Ctrl + ~`):**
+- **نکته صرفه‌جویی توکن در چت‌های بعدی:** موقع تست از `npm run dev` استفاده کنید و اگر خطایی دیدید فقط چند خط خطای قرمز (`npm run typecheck` یا `F12` کنسول) را به هوش مصنوعی بدهید، نه کل خروجی بیلد را!
 
 - **اجرای لوکال بازی (تست سریع با رفرش خودکار روی `localhost:5173`):**
   `npm run dev`

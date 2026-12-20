@@ -16,7 +16,7 @@ Stack: Vite 8 + Strict TypeScript 5.9 + Three.js (`0.187+`) + Rapier3D (`@dimfor
 ## 3. Feature Isolation, Fault Boundary & Verification Gate
 - Independent subsystems communicate via `EventBus` or read-only `WorldSnapshot` contracts.
 - Wrap optional subsystem ticks in `SafeRunner`.
-- **Mandatory check after edits**: `npx tsc --noEmit` and `npm run build` must pass with zero errors.
+- **Fast Dev Loop vs Mandatory Gate**: Use `npm run dev` (or 1-click `NPM SCRIPTS -> dev` in VS Code; auto-opens `http://localhost:5173` with HMR) and `npm run typecheck` for fast iteration—avoid running full `vite build` on every small edit. Before commit/deploy, `npx tsc --noEmit`, `npm run build`, and `npm run map:check` MUST pass with zero errors (and in future AI chats, paste only the short error line rather than full build logs to save tokens).
 
 ## 4. Asset & Size Budget (< 50 MB Total `public/`)
 - Keep total `public/` assets strictly **under 50 MB** (`<= 10 MB` per `.glb` model, max `1K` JPG textures). NEVER add 4K/8K maps or heavy multi-file raw animation dumps.
