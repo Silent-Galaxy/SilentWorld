@@ -1,6 +1,35 @@
 const TAP_MOVE_SQ = 16 * 16;
 const TAP_MAX_MS = 750;
-const GHOST_CLICK_MS = 450;
+const GHOST_CLICK_MS = 500;
+const GHOST_CLICK_DIST_SQ = 36 * 36;
+
+let globalTapMs = 0;
+let globalTapX = 0;
+let globalTapY = 0;
+let globalGuardInstalled = false;
+
+function recordTouchTap(x: number, y: number): void {
+  globalTapMs = performance.now();
+  globalTapX = x;
+  globalTapY = y;
+  if (globalGuardInstalled || typeof document === 'undefined') return;
+  globalGuardInstalled = true;
+  document.addEventListener(
+    'click',
+    (e: MouseEvent) => {
+      if (e.clientX === 0 && e.clientY === 0) return;
+      if (performance.now() - globalTapMs > GHOST_CLICK_MS) return;
+      const dx = e.clientX - globalTapX;
+      const dy = e.clientY - globalTapY;
+      if (dx * dx + dy * dy <= GHOST_CLICK_DIST_SQ) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+      }
+    },
+    true
+  );
+}
 
 export function stopTouchLeak(el: HTMLElement): void {
   const stop = (e: Event): void => e.stopPropagation();
@@ -42,6 +71,7 @@ export function bindFastTap(
     const dy = e.clientY - downY;
     if (dx * dx + dy * dy > TAP_MOVE_SQ || performance.now() - downMs > TAP_MAX_MS) return;
     lastTouchTapMs = performance.now();
+    recordTouchTap(e.clientX, e.clientY);
     e.stopPropagation();
     onTap(startEl, e);
   });
@@ -88,6 +118,7 @@ export function bindFastTapDirect(btn: HTMLElement, onTap: (ev: Event) => void):
     const dy = e.clientY - downY;
     if (dx * dx + dy * dy > TAP_MOVE_SQ || performance.now() - downMs > TAP_MAX_MS) return;
     lastTouchTapMs = performance.now();
+    recordTouchTap(e.clientX, e.clientY);
     e.stopPropagation();
     onTap(e);
   });

@@ -17,6 +17,8 @@ export class SettingsPanel {
   private readonly backdrop: HTMLDivElement;
   private readonly state: SettingsBindState;
   private open = false;
+  private openedAtMs = 0;
+  private backdropDown = false;
 
   constructor(
     container: HTMLElement,
@@ -29,9 +31,14 @@ export class SettingsPanel {
     this.backdrop.className = 'm3-modal-backdrop';
     this.backdrop.style.display = 'none';
     stopTouchLeak(this.backdrop);
+    this.backdrop.addEventListener('pointerdown', (e) => {
+      this.backdropDown = e.target === this.backdrop;
+    });
     this.backdrop.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (e.target === this.backdrop) this.setOpen(false);
+      const canClose = this.backdropDown && e.target === this.backdrop && performance.now() - this.openedAtMs > 380;
+      this.backdropDown = false;
+      if (canClose) this.setOpen(false);
     });
     this.backdrop.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keydown', this.onWindowCaptureKey, true);
@@ -48,6 +55,7 @@ export class SettingsPanel {
     this.backdrop.style.display = open ? 'grid' : 'none';
     if (open) {
       document.exitPointerLock?.();
+      this.openedAtMs = performance.now();
       this.render();
     } else {
       this.callbacks.onClose();

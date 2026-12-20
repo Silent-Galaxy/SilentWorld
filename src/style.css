@@ -759,7 +759,7 @@ canvas {
   width: min(460px, 100%);
   pointer-events: auto;
   touch-action: manipulation;
-  max-height: min(86vh, 680px);
+  max-height: min(90dvh, 680px);
   display: flex;
   flex-direction: column;
   background: var(--md-surface-high);

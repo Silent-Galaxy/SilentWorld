@@ -25,6 +25,8 @@ export class WorldMapPanel {
   private readonly resetBtn: HTMLButtonElement;
 
   private open = false;
+  private openedAtMs = 0;
+  private modalDown = false;
   private waypoint: WorldWaypoint | null = null;
   private lineVisible = true;
   private lastSnap: WorldSnapshot | null = null;
@@ -93,6 +95,7 @@ export class WorldMapPanel {
     this.modal.style.display = open ? 'grid' : 'none';
     if (open) {
       document.exitPointerLock?.();
+      this.openedAtMs = performance.now();
       this.syncTexts();
       this.refreshList(true);
       this.redraw();
@@ -128,9 +131,14 @@ export class WorldMapPanel {
   private bindEvents(): void {
     stopTouchLeak(this.modal);
     stopTouchLeak(this.navPill);
+    this.modal.addEventListener('pointerdown', (e) => {
+      this.modalDown = e.target === this.modal;
+    });
     this.modal.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (e.target === this.modal) this.setOpen(false);
+      const canClose = this.modalDown && e.target === this.modal && performance.now() - this.openedAtMs > 380;
+      this.modalDown = false;
+      if (canClose) this.setOpen(false);
     });
     this.modal.addEventListener('keydown', (e) => {
       e.stopPropagation();
