@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isMobileDevice } from '../../core/GameSettingsDefaults.ts';
 import type { TreeSpecies } from '../../model/world/ChunkDataBuilder.ts';
 import type { TimeOfDay } from '../../model/world/WorldConfig.ts';
 import {
@@ -29,12 +30,12 @@ export interface TreeSpeciesGeos {
 
 export interface MaterialPalette {
   readonly terrain: THREE.MeshStandardMaterial;
-  readonly treeTrunk: THREE.MeshStandardMaterial;
-  readonly treeLeaf: THREE.MeshStandardMaterial;
+  readonly treeTrunk: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
+  readonly treeLeaf: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
   readonly treeLeafDepth: THREE.MeshDepthMaterial;
   readonly treeGeos: Record<TreeSpecies, TreeSpeciesGeos>;
   readonly acaciaGeo: TreeSpeciesGeos;
-  readonly lampPole: THREE.MeshStandardMaterial;
+  readonly lampPole: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
   readonly lampBulb: THREE.MeshStandardMaterial;
   readonly lampHalo: THREE.MeshBasicMaterial;
   readonly sharedPoleGeo: THREE.BufferGeometry;
@@ -46,26 +47,42 @@ export interface MaterialPalette {
 }
 
 export function createMaterialPalette(textures: TexturePack): MaterialPalette {
+  const mobile = isMobileDevice();
   const terrain = createTerrainMaterial(textures);
 
-  const treeTrunk = applyTreeSwayAndCurvature(new THREE.MeshStandardMaterial({
-    map: textures.bark.diff,
-    normalMap: textures.bark.nor,
-    normalScale: new THREE.Vector2(0.9, 0.9),
-    roughness: 0.92,
-    vertexColors: true
-  }));
+  const treeTrunk = applyTreeSwayAndCurvature(
+    mobile
+      ? new THREE.MeshLambertMaterial({ map: textures.bark.diff, vertexColors: true })
+      : new THREE.MeshStandardMaterial({
+          map: textures.bark.diff,
+          normalMap: textures.bark.nor,
+          normalScale: new THREE.Vector2(0.9, 0.9),
+          roughness: 0.92,
+          vertexColors: true
+        })
+  );
 
-  const treeLeaf = applyTreeSwayAndCurvature(new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: textures.treeLeaf,
-    normalMap: textures.foliageNor,
-    normalScale: new THREE.Vector2(0.45, 0.45),
-    alphaTest: 0.42,
-    side: THREE.DoubleSide,
-    roughness: 0.78,
-    vertexColors: true
-  }), true);
+  const treeLeaf = applyTreeSwayAndCurvature(
+    mobile
+      ? new THREE.MeshLambertMaterial({
+          color: 0xffffff,
+          map: textures.treeLeaf,
+          alphaTest: 0.42,
+          side: THREE.DoubleSide,
+          vertexColors: true
+        })
+      : new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: textures.treeLeaf,
+          normalMap: textures.foliageNor,
+          normalScale: new THREE.Vector2(0.45, 0.45),
+          alphaTest: 0.42,
+          side: THREE.DoubleSide,
+          roughness: 0.78,
+          vertexColors: true
+        }),
+    true
+  );
 
   const treeLeafDepth = applyTreeSwayAndCurvature(new THREE.MeshDepthMaterial({
     depthPacking: THREE.RGBADepthPacking,
@@ -74,15 +91,19 @@ export function createMaterialPalette(textures: TexturePack): MaterialPalette {
     side: THREE.DoubleSide
   }));
 
-  const lampPole = applyWorldCurvature(new THREE.MeshStandardMaterial({
-    color: 0x64748b,
-    map: textures.metal.diff,
-    normalMap: textures.metal.nor,
-    normalScale: new THREE.Vector2(0.6, 0.6),
-    roughnessMap: textures.metal.arm,
-    metalness: 0.74,
-    roughness: 0.48
-  }));
+  const lampPole = applyWorldCurvature(
+    mobile
+      ? new THREE.MeshLambertMaterial({ color: 0x64748b, map: textures.metal.diff })
+      : new THREE.MeshStandardMaterial({
+          color: 0x64748b,
+          map: textures.metal.diff,
+          normalMap: textures.metal.nor,
+          normalScale: new THREE.Vector2(0.6, 0.6),
+          roughnessMap: textures.metal.arm,
+          metalness: 0.74,
+          roughness: 0.48
+        })
+  );
 
   const lampBulb = applyWorldCurvature(new THREE.MeshStandardMaterial({
     color: 0xfff8dc,
@@ -128,7 +149,7 @@ export function createMaterialPalette(textures: TexturePack): MaterialPalette {
     setTimeOfDay(time: TimeOfDay): void {
       lampBulb.emissiveIntensity = time === 'night' ? 4.2 : time === 'sunset' ? 2.4 : 0.15;
       lampHalo.opacity = time === 'night' ? 0.56 : time === 'sunset' ? 0.28 : 0.0;
-      lampHalo.visible = time !== 'day';
+      lampHalo.visible = !mobile && time !== 'day';
     },
     dispose(): void {
       terrain.dispose();

@@ -1,4 +1,5 @@
 import type { LanguageManager } from '../../language/LanguageManager.ts';
+import { bindFastTapDirect, stopTouchLeak } from './TapHelper.ts';
 import { IRANIAN_CAR_PRESETS } from '../../model/entities/vehicle/IranianCarPresets.ts';
 import type { CarPresetId } from '../../model/entities/vehicle/VehicleTypes.ts';
 import {
@@ -30,6 +31,7 @@ export class SpawnerPanel {
     this.root = document.createElement('div');
     this.root.className = 'wardrobe-panel';
     this.root.style.display = 'none';
+    stopTouchLeak(this.root);
     this.root.addEventListener('click', (e) => e.stopPropagation());
     this.root.addEventListener('keydown', (e) => e.stopPropagation());
     container.appendChild(this.root);
@@ -94,25 +96,18 @@ export class SpawnerPanel {
   }
 
   private bindEvents(): void {
-    this.root.querySelector('[data-btn="close"]')?.addEventListener('click', () => this.setOpen(false));
-    this.root.querySelector('[data-btn="clear"]')?.addEventListener('click', () => {
-      this.cb.onClearAll();
-      this.render();
-    });
+    const closeEl = this.root.querySelector<HTMLElement>('[data-btn="close"]');
+    if (closeEl) bindFastTapDirect(closeEl, () => this.setOpen(false));
+    const clearEl = this.root.querySelector<HTMLElement>('[data-btn="clear"]');
+    if (clearEl) bindFastTapDirect(clearEl, () => { this.cb.onClearAll(); this.render(); });
     this.root.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => {
-      b.addEventListener('click', () => {
-        this.tab = b.dataset.tab as 'vehicles' | 'animals';
-        this.render();
-      });
+      bindFastTapDirect(b, () => { this.tab = b.dataset.tab as 'vehicles' | 'animals'; this.render(); });
     });
     this.root.querySelectorAll<HTMLElement>('[data-car]').forEach((b) => {
-      b.addEventListener('click', () => {
-        this.cb.onSpawnVehicle(b.dataset.car as CarPresetId);
-        this.render();
-      });
+      bindFastTapDirect(b, () => { this.cb.onSpawnVehicle(b.dataset.car as CarPresetId); this.render(); });
     });
     this.root.querySelectorAll<HTMLElement>('[data-ani]').forEach((b) => {
-      b.addEventListener('click', () => {
+      bindFastTapDirect(b, () => {
         const k = b.dataset.ani as SpawnableAnimalKind | 'horse';
         if (k === 'horse') this.cb.onSummonHorse();
         else this.cb.onSpawnAnimal(k);
@@ -120,16 +115,10 @@ export class SpawnerPanel {
       });
     });
     this.root.querySelectorAll<HTMLElement>('[data-delcar]').forEach((b) => {
-      b.addEventListener('click', () => {
-        this.cb.onRemoveVehicle(b.dataset.delcar!);
-        this.render();
-      });
+      bindFastTapDirect(b, () => { this.cb.onRemoveVehicle(b.dataset.delcar!); this.render(); });
     });
     this.root.querySelectorAll<HTMLElement>('[data-delani]').forEach((b) => {
-      b.addEventListener('click', () => {
-        this.cb.onRemoveAnimal(b.dataset.delani!);
-        this.render();
-      });
+      bindFastTapDirect(b, () => { this.cb.onRemoveAnimal(b.dataset.delani!); this.render(); });
     });
   }
 }

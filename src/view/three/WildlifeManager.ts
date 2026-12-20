@@ -97,7 +97,7 @@ export class WildlifeManager {
     let bestDist = Infinity;
     for (let i = 0; i < this.pendingQueue.length; i++) {
       const e = this.pendingQueue[i];
-      const spawnRange = e.role === 'bird' ? 155 : 130;
+      const spawnRange = this.isMobile ? (e.role === 'bird' ? 115 : 88) : (e.role === 'bird' ? 155 : 130);
       const d = Math.hypot(e.homeX - snap.x, e.homeZ - snap.z);
       if (d <= spawnRange && d < bestDist) {
         bestDist = d;
@@ -143,7 +143,7 @@ export class WildlifeManager {
     const perchVecs = isFlyer ? this.perches.getAllVectors() : undefined;
     return createAnimal(entry.kind, {
       seed: entry.seed,
-      quality: 'low',
+      quality: this.isMobile ? 'crowd' : 'low',
       variant: entry.variant,
       age: entry.age,
       position: startPos,
@@ -198,7 +198,7 @@ export class WildlifeManager {
       const c = this.entries[i];
       if (!c.animal) continue;
       const p = c.animal.position;
-      if ((p.x - px) ** 2 + (p.z - pz) ** 2 <= 165 * 165) continue;
+      const releaseR = this.isMobile ? 105 : 165; if ((p.x - px) ** 2 + (p.z - pz) ** 2 <= releaseR * releaseR) continue;
       if (c.role === 'reptile') this.snakeSurface.unregister(c.id);
       this.group.remove(c.animal.object);
       c.animal.dispose();
@@ -225,7 +225,7 @@ export class WildlifeManager {
     for (const c of this.entries) {
       if (!c.animal) continue;
       const isSmall = c.role === 'swimmer' || c.role === 'amphibian' || c.role === 'reptile' || c.kind === 'rabbit' || c.kind === 'chicken' || c.kind === 'cat';
-      const baseMax = c.role === 'bird' ? (this.isMobile ? 95 : 120) : isSmall ? (this.isMobile ? 36 : 50) : (this.isMobile ? 56 : 78);
+      const baseMax = c.role === 'bird' ? (this.isMobile ? 62 : 120) : isSmall ? (this.isMobile ? 22 : 50) : (this.isMobile ? 36 : 78);
       const maxRange = baseMax * rangeMul;
       const p = c.animal.position;
       const dSq = (p.x - snap.x) ** 2 + (p.z - snap.z) ** 2;
@@ -238,12 +238,12 @@ export class WildlifeManager {
       c.animal.object.visible = inView;
 
       if (inView) {
-        const wantCov = this.warmupMode || dSq <= (this.isMobile ? 81 : 196) * budget;
+        const wantCov = this.warmupMode || dSq <= (this.isMobile ? 36 : 196) * budget;
         if (c.coveringsOn !== wantCov) {
           c.coveringsOn = wantCov;
           c.animal.setCoverings(wantCov);
         }
-        const wantLod: 0 | 1 | 2 = this.warmupMode || dSq <= 144 ? 0 : dSq <= 625 ? 1 : 2;
+        const wantLod: 0 | 1 | 2 = this.warmupMode || dSq <= (this.isMobile ? 64 : 144) ? 0 : dSq <= (this.isMobile ? 256 : 625) ? 1 : 2;
         if (c.lod !== wantLod) {
           c.lod = wantLod;
           c.animal.setLod(wantLod);
@@ -257,7 +257,7 @@ export class WildlifeManager {
       }
 
       c.accumDt += dt;
-      const interval = !inView ? (c.role === 'bird' ? 0.16 : 0.3) : dSq <= 324 ? 0 : dSq <= 1600 ? 0.048 : 0.095;
+      const interval = !inView ? (c.role === 'bird' ? 0.22 : 0.36) : this.isMobile ? (dSq <= 100 ? 0.032 : dSq <= 400 ? 0.075 : 0.14) : (dSq <= 324 ? 0 : dSq <= 1600 ? 0.048 : 0.095);
       if (c.accumDt < interval) continue;
       const stepDt = Math.min(0.1, c.accumDt);
       c.accumDt = 0;
@@ -290,7 +290,7 @@ export class WildlifeManager {
         const groundFn = (x: number, z: number): number => sampleWorldGroundHeight(x, z);
         void createAnimal(sp.kind, {
           seed: entry.seed,
-          quality: 'low',
+          quality: this.isMobile ? 'crowd' : 'low',
           position: new THREE.Vector3(sp.x, groundFn(sp.x, sp.z), sp.z),
           heading: sp.yaw,
           ground: groundFn,

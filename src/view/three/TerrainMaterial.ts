@@ -33,6 +33,7 @@ export function createTerrainMaterial(textures: TexturePack): THREE.MeshStandard
     shader.uniforms.uRockDiff = { value: textures.mossRock.diff };
     shader.uniforms.uRockNorm = { value: textures.mossRock.nor };
     shader.uniforms.uTerrainDetailDist = TERRAIN_DETAIL_UNIFORMS.uTerrainDetailDist;
+    shader.uniforms.uTerrainFastMode = TERRAIN_DETAIL_UNIFORMS.uTerrainFastMode;
 
     let vs = patchVertexCurvature(shader.vertexShader);
     vs = vs.replace(

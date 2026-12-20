@@ -1,4 +1,5 @@
 import type { LanguageManager } from '../../language/LanguageManager.ts';
+import { bindFastTapDirect, stopTouchLeak } from './TapHelper.ts';
 import {
   BUILT_IN_PROFILES,
   type HandlingProfileId,
@@ -58,6 +59,7 @@ export class HandlingPanel {
     this.root = document.createElement('div');
     this.root.className = 'handling-panel';
     this.root.style.display = 'none';
+    stopTouchLeak(this.root);
     this.root.addEventListener('click', (e) => e.stopPropagation());
     this.root.addEventListener('keydown', (e) => e.stopPropagation());
     container.appendChild(this.root);
@@ -140,9 +142,9 @@ export class HandlingPanel {
   private bindActions(saved: ReturnType<typeof listSavedProfiles>): void {
     const preset = this.currentPreset;
     if (!preset) return;
-    this.root.querySelectorAll('[data-builtin]').forEach((el) => {
-      el.addEventListener('click', () => {
-        const pid = (el as HTMLElement).dataset.builtin as HandlingProfileId;
+    this.root.querySelectorAll<HTMLElement>('[data-builtin]').forEach((el) => {
+      bindFastTapDirect(el, () => {
+        const pid = el.dataset.builtin as HandlingProfileId;
         this.currentConfig = { ...this.callbacks.onApplyProfile(preset, pid) };
         saveActiveHandling(preset, this.currentConfig);
         this.render();
@@ -168,7 +170,8 @@ export class HandlingPanel {
     this.root.querySelector('[data-btn="delProfile"]')?.addEventListener('click', () => {
       if (select?.value) { deleteCustomProfile(select.value); this.render(); }
     });
-    this.root.querySelector('[data-btn="close"]')?.addEventListener('click', () => this.callbacks.onClose());
+    const closeEl = this.root.querySelector<HTMLElement>('[data-btn="close"]');
+    if (closeEl) bindFastTapDirect(closeEl, () => this.callbacks.onClose());
     this.root.querySelector('[data-btn="reset"]')?.addEventListener('click', () => {
       const def = this.callbacks.onReset(preset);
       if (def) { this.currentConfig = { ...def }; clearActiveHandling(preset); this.render(); }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isMobileDevice } from '../../core/GameSettingsDefaults.ts';
 import {
   ZOO_AQUARIUM_TANK,
   ZOO_FROG_PALUDARIUM,
@@ -210,7 +211,7 @@ export function populateZooAquariumProps(group: THREE.Group, res: DisposableGrou
   flushPart(group, res, lilyParts, lilyMat, false, true);
   if (textures) buildAquariumGodRays(group, res, textures.waterCaustics);
   flushPart(group, res, aquaBackParts, aquaBackMat, false, false, 10, true);
-  flushPart(group, res, aquaFrontParts, aquaFrontMat, false, false, 13, true);
+  if (!isMobileDevice()) flushPart(group, res, aquaFrontParts, aquaFrontMat, false, false, 13, true);
   flushPart(group, res, waterParts, waterMat, false, false, 13, true);
   flushPart(group, res, acrylicParts, acrylicMat, false, false, 14, true);
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isMobileDevice } from '../../core/GameSettingsDefaults.ts';
 import { ALPINE_MARSH } from '../../model/world/AlpineBaseField.ts';
 import type { WorldSnapshot } from '../../model/world/WorldModel.ts';
 
@@ -39,6 +40,7 @@ export class WaterRippleSimulator {
   private hasOrigin = false;
   private stepAccum = 0;
   private pulseClock = 0;
+  private readonly minStepSec = isMobileDevice() ? 0.068 : 0.032;
 
   private inject(wx: number, wz: number, strength: number, radiusCells = 1): void {
     const gx = Math.round((wx - SHARED_WATER_RIPPLES.uRippleOrigin.value.x) / CELL_M + GRID_N * 0.5);
@@ -102,8 +104,8 @@ export class WaterRippleSimulator {
   public update(snap: WorldSnapshot, dt: number): void {
     const lakeDistSq = (snap.x + 340) ** 2 + (snap.z + 110) ** 2;
     const marshDistSq = (snap.x - ALPINE_MARSH.x) ** 2 + (snap.z - ALPINE_MARSH.z) ** 2;
-    const nearLake = lakeDistSq <= 68 * 68;
-    const nearMarsh = marshDistSq <= 70 * 70;
+    const nearLake = lakeDistSq <= (this.minStepSec > 0.05 ? 54 : 68) ** 2;
+    const nearMarsh = marshDistSq <= (this.minStepSec > 0.05 ? 54 : 70) ** 2;
     if (!nearLake && !nearMarsh) {
       SHARED_WATER_RIPPLES.uRippleActive.value = 0;
       return;
@@ -139,7 +141,7 @@ export class WaterRippleSimulator {
     }
 
     this.stepAccum += dt;
-    if (this.stepAccum < 0.032) return;
+    if (this.stepAccum < this.minStepSec) return;
     this.stepAccum = 0;
 
     const c = this.curr;

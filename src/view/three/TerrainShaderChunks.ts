@@ -1,5 +1,6 @@
 export const TERRAIN_DETAIL_UNIFORMS = {
-  uTerrainDetailDist: { value: 48.0 }
+  uTerrainDetailDist: { value: 48.0 },
+  uTerrainFastMode: { value: 0.0 }
 };
 
 export function buildTerrainHeaderGlsl(roadCount: number): string {
@@ -9,6 +10,7 @@ export function buildTerrainHeaderGlsl(roadCount: number): string {
       uniform highp sampler2DArray uNormArray;
       uniform sampler2D uArmAsphalt;
       uniform float uTerrainDetailDist;
+      uniform float uTerrainFastMode;
       varying vec4 vSurfWeights;
       varying vec3 vTerrainWorld;
       varying float vTerrainCamDist;
@@ -38,6 +40,10 @@ export function buildTerrainHeaderGlsl(roadCount: number): string {
         out float lineMask,
         out float wearMask
       ) {
+        if (abs(p.x) > 654.0 || abs(p.y) > 654.0) {
+          asphaltMask = 0.0; curbMask = 0.0; lineMask = 0.0; wearMask = 0.0;
+          return;
+        }
         float rCenter = length(p);
         float outsidePlaza = smoothstep(24.8, 25.3, rCenter);
         float ringD = abs(rCenter - 31.3) - 6.2;
@@ -110,9 +116,10 @@ export const TERRAIN_MAP_FRAGMENT = `#include <map_fragment>
       vec2 dUrbX = dNatX * 4.0;
       vec2 dUrbY = dNatY * 4.0;
 
+      bool fastTer = uTerrainFastMode > 0.5;
       float natMix = 0.0;
       float macroTint = 1.0;
-      if (tw.x > 0.002 || tw.y > 0.002 || tw.z > 0.002) {
+      if ((tw.x > 0.002 || tw.y > 0.002 || tw.z > 0.002) && (!fastTer || vTerrainCamDist < 38.0)) {
         natMix = smoothstep(0.24, 0.76, valueNoiseTer(vTerrainWorld.xz * 0.024)) * 0.5;
         macroTint = 0.86 + 0.28 * valueNoiseTer(vTerrainWorld.xz * 0.015 + vec2(4.2, -2.7));
       }
@@ -122,7 +129,7 @@ export const TERRAIN_MAP_FRAGMENT = `#include <map_fragment>
       vec3 cMud = vec3(0.0);
       vec3 cCob = vec3(0.0);
       vec3 cCon = vec3(0.0);
-      bool nearDual = vTerrainCamDist < (uTerrainDetailDist * 1.15);
+      bool nearDual = vTerrainCamDist < (fastTer ? 11.0 : uTerrainDetailDist * 1.15);
       if (tw.x > 0.002) {
         vec3 gA = textureGrad(uDiffArray, vec3(uvNat, 0.0), dNatX, dNatY).rgb;
         vec3 gCol = nearDual ? mix(gA, textureGrad(uDiffArray, vec3(uvNatFar, 0.0), dFarX, dFarY).rgb, natMix) : gA;
@@ -149,7 +156,7 @@ export const TERRAIN_MAP_FRAGMENT = `#include <map_fragment>
       vec3 cRoad = vec3(0.0);
       float gAsphRoughSample = 0.5;
       if (gRoadAsph > 0.002) {
-        vec2 armAsph = vTerrainCamDist < 85.0
+        vec2 armAsph = vTerrainCamDist < (fastTer ? 32.0 : 85.0)
           ? textureGrad(uArmAsphalt, uvUrb * 0.85, dUrbX * 0.85, dUrbY * 0.85).rg
           : vec2(0.8, 0.55);
         gAsphRoughSample = armAsph.g;
@@ -166,7 +173,7 @@ export const TERRAIN_MAP_FRAGMENT = `#include <map_fragment>
       diffuseColor.rgb *= mix(finalAlbedo, cRoad, gRoadAsph);`;
 
 export const TERRAIN_NORMAL_FRAGMENT = `#include <normal_fragment_maps>
-      if (vTerrainCamDist < uTerrainDetailDist) {
+      if (vTerrainCamDist < (uTerrainFastMode > 0.5 ? min(14.0, uTerrainDetailDist) : uTerrainDetailDist)) {
         vec2 nSum = vec2(0.0);
         if (tw.x > 0.002) {
           vec2 nA = textureGrad(uNormArray, vec3(uvNat, 0.0), dNatX, dNatY).xy;

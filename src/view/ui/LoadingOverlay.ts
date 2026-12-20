@@ -1,3 +1,4 @@
+import { isMobileDevice } from '../../core/GameSettingsDefaults.ts';
 import type { LanguageManager } from '../../language/LanguageManager.ts';
 
 export class LoadingOverlay {
@@ -32,7 +33,7 @@ export class LoadingOverlay {
           <span class="ld-pct" data-el="pct">0%</span>
         </div>
         <div class="ld-track"><div class="ld-fill" data-el="fill"></div></div>
-        <div class="ld-tip" data-el="tip">${t.loadingTips[0] ?? ''}</div>
+        <div class="ld-tip" data-el="tip">${isMobileDevice() ? t.mobileFsHint : (t.loadingTips[0] ?? '')}</div>
       </div>
     `;
     this.barFill = this.root.querySelector('[data-el="fill"]') as HTMLDivElement;

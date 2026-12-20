@@ -1,0 +1,9 @@
+{
+  "name": "SilentWorld3D",
+  "short_name": "SilentWorld",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#070c17",
+  "theme_color": "#070c17"
+}

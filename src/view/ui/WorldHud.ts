@@ -1,4 +1,6 @@
 import type { LanguageManager } from '../../language/LanguageManager.ts';
+import { bindFastTap, stopTouchLeak } from './TapHelper.ts';
+import { isMobileDevice } from '../../core/GameSettingsDefaults.ts';
 import { getZoneDisplayName } from '../../model/world/TerrainSampler.ts';
 import { formatWorldClock } from '../../model/world/WorldTimeController.ts';
 import type { WorldSnapshot } from '../../model/world/WorldModel.ts';
@@ -15,6 +17,7 @@ export interface WorldHudActions {
   onOpenMap(): void;
 
   onCopyCoords(): void;
+  onToggleFullscreen(): void;
 }
 
 export class WorldHud {
@@ -39,6 +42,7 @@ export class WorldHud {
   private readonly perfLbl: HTMLElement;
   private readonly perfVal: HTMLElement;
   private readonly settingsBtn: HTMLButtonElement;
+  private readonly fsBtn: HTMLButtonElement;
 
   private toastTimer = 0;
   private lastPanelMs = 0;
@@ -78,6 +82,7 @@ export class WorldHud {
         <button type="button" class="m3-chip-btn" data-act="time">☀️</button>
         <button type="button" class="m3-chip-btn" data-act="cam">🎥</button>
         <button type="button" class="m3-chip-btn" data-act="copy">📍</button>
+        <button type="button" class="m3-chip-btn" data-act="fullscreen">⛶</button>
       </div>
     `;
     const q = <T extends HTMLElement>(s: string): T => this.panel.querySelector(`[data-el="${s}"]`) as T;
@@ -93,19 +98,18 @@ export class WorldHud {
     this.perfLbl = q('perfLbl');
     this.perfVal = q('perfVal');
     this.settingsBtn = this.panel.querySelector('[data-act="settings"]') as HTMLButtonElement;
+    this.fsBtn = this.panel.querySelector('[data-act="fullscreen"]') as HTMLButtonElement;
 
-    this.panel.addEventListener('click', (e) => {
-      const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
-      if (!btn) return;
-      e.stopPropagation();
+    stopTouchLeak(this.panel);
+    bindFastTap(this.panel, '[data-act]', (btn) => {
       const act = btn.dataset.act;
       if (act === 'settings') actions.onOpenSettings();
       else if (act === 'spawner') actions.onOpenSpawner();
       else if (act === 'map') actions.onOpenMap();
-
       else if (act === 'time') actions.onCycleTime();
       else if (act === 'cam') actions.onToggleCamera();
       else if (act === 'copy') actions.onCopyCoords();
+      else if (act === 'fullscreen') actions.onToggleFullscreen();
     });
 
     this.controls = document.createElement('div');
@@ -116,6 +120,7 @@ export class WorldHud {
 
     this.banner = document.createElement('div');
     this.banner.className = 'hud-banner m3-surface';
+    if (isMobileDevice()) this.banner.style.display = 'none';
 
     this.promptEl = document.createElement('div');
     this.promptEl.className = 'hud-prompt m3-surface';
@@ -131,7 +136,7 @@ export class WorldHud {
   }
 
   public setPointerLocked(locked: boolean): void {
-    this.banner.style.display = locked ? 'none' : 'block';
+    this.banner.style.display = locked || isMobileDevice() ? 'none' : 'block';
   }
 
   public showCopiedToast(msg: string): void {
@@ -172,6 +177,7 @@ export class WorldHud {
       this.modeLbl.textContent = t.mode;
       this.perfLbl.textContent = t.perf;
       this.settingsBtn.textContent = `⚙️ ${t.settingsBtn}`;
+      this.fsBtn.title = t.fullscreenBtn;
       const spBtn = this.panel.querySelector('[data-act="spawner"]');
       if (spBtn) spBtn.textContent = `➕ ${t.spawnerBtn}`;
       const mapBtn = this.panel.querySelector('[data-act="map"]');

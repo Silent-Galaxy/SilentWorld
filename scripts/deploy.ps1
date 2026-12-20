@@ -23,6 +23,13 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
     throw 'Git is not installed. Please install Git for Windows first.'
 }
 
+$pkg = Get-Content 'package.json' -Raw | ConvertFrom-Json
+$pkgVersion = $pkg.version
+
+Write-Host "==> 0/3 Verifying map & building v$pkgVersion..." -ForegroundColor Cyan
+Invoke-Native 'npm' @('run', 'map:check')
+Invoke-Native 'npm' @('run', 'build')
+
 Write-Host '==> 1/3 Preparing Git & commit...' -ForegroundColor Cyan
 if (-not (Test-Path '.git')) {
     Invoke-Native 'git' @('init')
@@ -46,8 +53,11 @@ $hasHead = $false
 if ($LASTEXITCODE -eq 0) { $hasHead = $true }
 $pending = (& git status --porcelain)
 if (-not $hasHead -or $pending) {
-    $commitMsg = if ($hasHead) { 'chore: update deploy' } else { 'chore: initial commit' }
+    $commitMsg = if ($hasHead) { "release: v$pkgVersion" } else { "chore: initial commit (v$pkgVersion)" }
     Invoke-Native 'git' @('commit', '-m', $commitMsg)
+}
+if ($pkgVersion) {
+    Invoke-Native 'git' @('tag', '-f', "v$pkgVersion")
 }
 
 Write-Host '==> 2/3 Creating/pushing GitHub repository...' -ForegroundColor Cyan
@@ -84,14 +94,16 @@ if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($originUrl)) {
 } else {
     $branch = (& git rev-parse --abbrev-ref HEAD).Trim()
     Invoke-Native 'git' @('push', '-u', 'origin', $branch)
+    if ($pkgVersion) {
+        Invoke-Native 'git' @('push', '-f', 'origin', "v$pkgVersion")
+    }
 }
 
-Write-Host '==> 3/3 Building & deploying to Cloudflare...' -ForegroundColor Cyan
-Invoke-Native 'npm' @('run', 'build')
+Write-Host "==> 3/3 Deploying v$pkgVersion to Cloudflare..." -ForegroundColor Cyan
 & npx --yes wrangler whoami 2>$null | Out-Null
 if ($LASTEXITCODE -ne 0) {
     Write-Host 'Opening browser for Cloudflare login (one-time)...' -ForegroundColor Yellow
     Invoke-Native 'npx' @('--yes', 'wrangler', 'login')
 }
 Invoke-Native 'npx' @('--yes', 'wrangler', 'deploy')
-Write-Host 'Done! Live on Cloudflare and backed up on GitHub.' -ForegroundColor Green
+Write-Host "Done! v$pkgVersion is live on Cloudflare and pushed on GitHub." -ForegroundColor Green

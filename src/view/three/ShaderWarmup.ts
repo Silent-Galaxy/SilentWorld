@@ -1,3 +1,4 @@
+import { isMobileDevice } from '../../core/GameSettingsDefaults.ts';
 import type { TimeOfDay } from '../../model/world/WorldConfig.ts';
 import type { WorldSnapshot } from '../../model/world/WorldModel.ts';
 
@@ -32,9 +33,10 @@ export async function runShaderWarmupSweep(
   compileScene: () => void,
   onStep?: (pct: number, detail: string) => void
 ): Promise<void> {
-  for (let i = 0; i < WARMUP_VIEWS.length; i++) {
-    const v = WARMUP_VIEWS[i];
-    onStep?.(87 + i * 2, v.label);
+  const views = isMobileDevice() ? [WARMUP_VIEWS[0], WARMUP_VIEWS[2], WARMUP_VIEWS[4]] : WARMUP_VIEWS;
+  for (let i = 0; i < views.length; i++) {
+    const v = views[i];
+    onStep?.(87 + Math.round((i / Math.max(1, views.length)) * 11), v.label);
     setPaletteTime(v.timeOfDay);
     renderSnap({
       ...baseSnap,

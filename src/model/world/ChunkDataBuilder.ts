@@ -34,13 +34,15 @@ export interface ChunkModelData {
   readonly lamps: readonly LampProp[];
 }
 
-const PLAZA_CORNER_TREES: readonly {
+const PLAZA_TREES: readonly {
   x: number; z: number; species: TreeSpecies; scale: number; rotY: number; tint: number;
 }[] = [
   { x: -30.5, z: -30.5, species: 'broadleaf', scale: 1.08, rotY: 0.7, tint: 0.32 },
   { x: 30.5, z: -30.5, species: 'cypress', scale: 1.06, rotY: 2.1, tint: 0.68 },
   { x: -30.5, z: 30.5, species: 'cypress', scale: 1.06, rotY: 4.0, tint: 0.45 },
-  { x: 30.5, z: 30.5, species: 'broadleaf', scale: 1.08, rotY: 5.2, tint: 0.78 }
+  { x: 30.5, z: 30.5, species: 'broadleaf', scale: 1.08, rotY: 5.2, tint: 0.78 },
+  // Explicit plaza trees: the procedural pass skips zoneId !== null, so list them here.
+  { x: 0.21, z: 4.69, species: 'broadleaf', scale: 1.16, rotY: 2.35, tint: 0.5 }
 ];
 
 function isInsideOtherRoad(x: number, z: number, pad: number, skip?: (typeof ROAD_SEGMENTS)[number]): boolean {
@@ -68,7 +70,7 @@ export function buildChunkData(cx: number, cz: number, key: string): ChunkModelD
   const trees: TreeProp[] = [];
   const lamps: LampProp[] = [];
 
-  for (const pt of PLAZA_CORNER_TREES) {
+  for (const pt of PLAZA_TREES) {
     if (pt.x >= bounds.minX && pt.x < bounds.maxX && pt.z >= bounds.minZ && pt.z < bounds.maxZ) {
       trees.push({ ...pt, y: sampleTerrain(pt.x, pt.z).height });
     }

@@ -35,13 +35,15 @@ export const ALPINE_MAP_PATCH = `
       vec3 gDdyPos = dFdy(vTerrainWorld);
 
       if (gRockExpose > 0.01 || vTerrainWorld.y > 18.0) {
-        vec3 rockTex = vTerrainCamDist < uTerrainDetailDist * 2.2
+        bool fastAlp = uTerrainFastMode > 0.5;
+        vec3 rockTex = (!fastAlp && vTerrainCamDist < uTerrainDetailDist * 2.2)
           ? sampleTriplanarGrad(uRockDiff, vTerrainWorld, gDdxPos, gDdyPos, gTriBlend, 0.085)
           : textureGrad(uRockDiff, vTerrainWorld.xz * 0.085, gDdxPos.xz * 0.085, gDdyPos.xz * 0.085).rgb;
-        float strataN = valueNoiseTer(vTerrainWorld.xz * 0.032 + vec2(2.4, -1.7));
+        float strataN = fastAlp ? 0.5 : valueNoiseTer(vTerrainWorld.xz * 0.032 + vec2(2.4, -1.7));
         float strataBand = 0.8 + 0.34 * sin(vTerrainWorld.y * 0.38 + strataN * 5.2);
-        float crackNoise = valueNoiseTer(vTerrainWorld.xz * 0.14 + vec2(vTerrainWorld.y * 0.08));
-        float crevice = smoothstep(0.2, 0.56, crackNoise);
+        float crevice = (!fastAlp && vTerrainCamDist < uTerrainDetailDist * 2.5)
+          ? smoothstep(0.2, 0.56, valueNoiseTer(vTerrainWorld.xz * 0.14 + vec2(vTerrainWorld.y * 0.08)))
+          : 0.72;
         vec3 rockAlbedo = rockTex * vec3(0.86, 0.84, 0.8) * strataBand * (0.64 + 0.38 * crevice);
 
         float snowNoise = valueNoiseTer(vTerrainWorld.xz * 0.025 + vec2(7.1, 3.3));
@@ -62,7 +64,7 @@ export const ALPINE_MAP_PATCH = `
         float skiSnowMask = smoothstep(0.14, 0.72, skiRaw + (skiEdgeNoise - 0.5) * 0.34);
         if (skiSnowMask > 0.02) {
           float groom = 0.96 + 0.04 * sin(dot(vTerrainWorld.xz, vec2(0.64, -0.77)) * 5.2);
-          float sparkle = pow(valueNoiseTer(vTerrainWorld.xz * 0.65), 4.0) * 0.18;
+          float sparkle = vTerrainCamDist < uTerrainDetailDist * 1.5 ? pow(valueNoiseTer(vTerrainWorld.xz * 0.65), 4.0) * 0.18 : 0.0;
           vec3 bermShade = vec3(0.7, 0.82, 0.94);
           vec3 centerSnow = vec3(0.92, 0.96, 1.0) * groom + vec3(sparkle);
           vec3 groomedSnow = mix(bermShade, centerSnow, smoothstep(0.2, 0.85, skiRaw));
@@ -85,7 +87,7 @@ export const ALPINE_ROUGH_PATCH = `
       roughnessFactor = mix(roughnessFactor, mix(mix(0.92, 0.72, gAlpineSnow), 0.24, wetOrIce), gRockExpose);`;
 
 export const ALPINE_NORMAL_PATCH = `
-      if (gRockExpose > 0.04 && vTerrainCamDist < uTerrainDetailDist * 1.6) {
+      if (uTerrainFastMode < 0.5 && gRockExpose > 0.04 && vTerrainCamDist < uTerrainDetailDist * 1.6) {
         vec3 rNormSample = sampleTriplanarGrad(uRockNorm, vTerrainWorld, gDdxPos, gDdyPos, gTriBlend, 0.085);
         vec2 rN = (rNormSample.xy * 2.0 - 1.0) * 0.9 * gRockExpose * (1.0 - gAlpineSnow * 0.72);
         normal = normalize(normal + (viewMatrix * vec4(rN.x, 0.0, -rN.y, 0.0)).xyz);
@@ -110,6 +112,7 @@ export function createAlpineProxyMaterial(textures: TexturePack, chunkVisTex: TH
     shader.uniforms.uRockNorm = { value: textures.mossRock.nor };
     shader.uniforms.uChunkVisTex = { value: chunkVisTex };
     shader.uniforms.uTerrainDetailDist = TERRAIN_DETAIL_UNIFORMS.uTerrainDetailDist;
+    shader.uniforms.uTerrainFastMode = TERRAIN_DETAIL_UNIFORMS.uTerrainFastMode;
 
     let vs = patchVertexCurvature(shader.vertexShader);
     vs = vs.replace(

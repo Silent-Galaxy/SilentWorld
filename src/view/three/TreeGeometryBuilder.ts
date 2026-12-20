@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
+import { isMobileDevice } from '../../core/GameSettingsDefaults.ts';
 import { buildProceduralTree, createRng, type BranchSpec, type LeafAnchor } from './TreeBranchMesher.ts';
 
 const BROADLEAF_SPEC: BranchSpec = {
@@ -72,6 +73,8 @@ const ACACIA_SPEC: BranchSpec = {
 
 const ACACIA_BUILT = buildProceduralTree(ACACIA_SPEC);
 
+const MOBILE_FOLIAGE = isMobileDevice();
+
 function buildCanopyFromAnchors(
   anchors: readonly LeafAnchor[],
   seed: number,
@@ -86,10 +89,12 @@ function buildCanopyFromAnchors(
   const up = new THREE.Vector3(0, 1, 0);
   const vPos = new THREE.Vector3();
   const nVec = new THREE.Vector3();
+  const cardCount = MOBILE_FOLIAGE ? 1 : cardsPerAnchor;
+  const effCardSize = MOBILE_FOLIAGE ? cardSize * 1.18 : cardSize;
 
   for (const a of anchors) {
-    for (let c = 0; c < cardsPerAnchor; c++) {
-      const sz = cardSize * a.scale * (0.72 + rand() * 0.55) * (a.level > 1 ? 0.94 : 1.0);
+    for (let c = 0; c < cardCount; c++) {
+      const sz = effCardSize * a.scale * (0.72 + rand() * 0.55) * (a.level > 1 ? 0.94 : 1.0);
       const raw = new THREE.PlaneGeometry(sz, sz);
       const card = raw.toNonIndexed();
       raw.dispose();

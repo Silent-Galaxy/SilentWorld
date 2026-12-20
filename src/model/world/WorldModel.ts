@@ -63,6 +63,7 @@ export class WorldModel {
   private broomSnap: WorldSnapshot['broom'] = { x: BROOM_STAND_POS.x, z: BROOM_STAND_POS.z, holderNpcId: null, active: false };
   private lastStepDt = 1 / 60;
   private crowdBudget = 1.0;
+  private crowdAccumDt = 0;
 
   constructor() {
     this.customSpawns = loadCustomSpawns();
@@ -235,7 +236,7 @@ export class WorldModel {
     togglePlayerMount(this.mountState, this.vehicles, this.helicopter, this.horses, this.explorer, this.cameraRig, this.explorerEnv);
   }
 
-  public tick(input: ExplorerInput, dt: number): void {
+  public tick(input: ExplorerInput, dt: number, stepCrowd = true): void {
     this.lastStepDt = dt;
     this.cameraRig.tickIdle(dt);
     const active = this.getActiveCar();
@@ -275,39 +276,44 @@ export class WorldModel {
     this.physics.step(dt);
     if (this.timeCtrl.tick(dt)) this.events.emit('time:changed', this.timeCtrl.bucket);
     const mountKind = active ? 'car' : this.mountState.inHeli ? 'heli' : activeHorse ? 'horse' : 'foot';
-    this.carrotBehavior.tick(dt, mountKind, this.explorer.state, this.horses);
-    const carrotSnap = this.carrotBehavior.getSnapshot();
-    if (carrotSnap && !carrotSnap.feederNpcId) this.explorer.state.afkTime = 0;
-    this.horseSnapsCache.length = this.horses.length;
-    for (let i = 0; i < this.horses.length; i++) this.horseSnapsCache[i] = this.horses[i].getSnapshot();
-    this.vehicleSnapsCache.length = this.vehicles.length;
-    for (let i = 0; i < this.vehicles.length; i++) this.vehicleSnapsCache[i] = this.vehicles[i].getSnapshot();
-    this.wasteTracker.syncFromHorses(this.horseSnapsCache, dt);
-    this.stableHerd.tick(dt, this.explorer.state, this.horseSnapsCache, this.npcHumansSnap, this.crowdBudget);
-    this.zooHerd.tick(dt, this.explorer.state, this.timeCtrl.bucket, mountKind === 'foot', this.crowdBudget);
-    const ranchSnaps = this.stableHerd.getSnapshots();
-    const zooSnaps = this.zooHerd.getSnapshots();
-    const trafficRes = this.trafficAndNpcs.tick(
-      dt, this.explorer.state, this.trafficObstacles, this.timeCtrl.bucket !== 'day',
-      this.horseSnapsCache, this.timeCtrl.bucket, carrotSnap?.horseId ?? null,
-      this.wasteTracker.spots, ranchSnaps, this.crowdBudget
-    );
-    for (let i = 0; i < this.horses.length; i++) {
-      const h = this.horses[i];
-      if (carrotSnap && carrotSnap.horseId === h.id) {
-        h.setPetVisitor(carrotSnap.handX, carrotSnap.handZ);
-      } else {
-        const look = trafficRes.petLooks[i];
-        h.setPetVisitor(look ? look.x : null, look ? look.z : null, Boolean(look?.eating));
+    this.crowdAccumDt += dt;
+    if (stepCrowd) {
+      const crowdDt = Math.min(0.06, this.crowdAccumDt);
+      this.crowdAccumDt = 0;
+      this.carrotBehavior.tick(crowdDt, mountKind, this.explorer.state, this.horses);
+      const carrotSnap = this.carrotBehavior.getSnapshot();
+      if (carrotSnap && !carrotSnap.feederNpcId) this.explorer.state.afkTime = 0;
+      this.horseSnapsCache.length = this.horses.length;
+      for (let i = 0; i < this.horses.length; i++) this.horseSnapsCache[i] = this.horses[i].getSnapshot();
+      this.vehicleSnapsCache.length = this.vehicles.length;
+      for (let i = 0; i < this.vehicles.length; i++) this.vehicleSnapsCache[i] = this.vehicles[i].getSnapshot();
+      this.wasteTracker.syncFromHorses(this.horseSnapsCache, crowdDt);
+      this.stableHerd.tick(crowdDt, this.explorer.state, this.horseSnapsCache, this.npcHumansSnap, this.crowdBudget);
+      this.zooHerd.tick(crowdDt, this.explorer.state, this.timeCtrl.bucket, mountKind === 'foot', this.crowdBudget);
+      const ranchSnaps = this.stableHerd.getSnapshots();
+      const zooSnaps = this.zooHerd.getSnapshots();
+      const trafficRes = this.trafficAndNpcs.tick(
+        crowdDt, this.explorer.state, this.trafficObstacles, this.timeCtrl.bucket !== 'day',
+        this.horseSnapsCache, this.timeCtrl.bucket, carrotSnap?.horseId ?? null,
+        this.wasteTracker.spots, ranchSnaps, this.crowdBudget
+      );
+      for (let i = 0; i < this.horses.length; i++) {
+        const h = this.horses[i];
+        if (carrotSnap && carrotSnap.horseId === h.id) {
+          h.setPetVisitor(carrotSnap.handX, carrotSnap.handZ);
+        } else {
+          const look = trafficRes.petLooks[i];
+          h.setPetVisitor(look ? look.x : null, look ? look.z : null, Boolean(look?.eating));
+        }
       }
+      this.npcCarsSnap = trafficRes.cars;
+      this.npcHumansSnap = trafficRes.humans;
+      this.npcCarrotSnap = carrotSnap ?? trafficRes.npcCarrot;
+      this.broomSnap = trafficRes.broom;
+      this.explorerEnv.npcCars = this.npcCarsSnap;
+      this.explorerEnv.ranchAnimals = ranchSnaps;
+      this.explorerEnv.zooAnimals = zooSnaps;
     }
-    this.npcCarsSnap = trafficRes.cars;
-    this.npcHumansSnap = trafficRes.humans;
-    this.npcCarrotSnap = carrotSnap ?? trafficRes.npcCarrot;
-    this.broomSnap = trafficRes.broom;
-    this.explorerEnv.npcCars = this.npcCarsSnap;
-    this.explorerEnv.ranchAnimals = ranchSnaps;
-    this.explorerEnv.zooAnimals = zooSnaps;
     this.chunkStreamer.sync(this.explorer.state.x, this.explorer.state.z, false);
   }
 

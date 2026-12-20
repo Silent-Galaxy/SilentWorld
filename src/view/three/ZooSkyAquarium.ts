@@ -78,7 +78,7 @@ export class ZooSkyAquarium {
     const goldMesh = new THREE.Mesh(goldGeo, goldMat);
     this.group.add(ironMesh, goldMesh, aquaMesh, glassMesh);
 
-    const bubbleCount = this.isMobile ? 48 : 84;
+    const bubbleCount = this.isMobile ? 28 : 84;
     const bubbleMat = this.res.trackMat(applyWorldCurvature(new THREE.MeshStandardMaterial({
       color: 0xe0f7ff, roughness: 0.08, metalness: 0.0, transparent: true, opacity: 0.44, depthWrite: false
     })));
@@ -100,7 +100,7 @@ export class ZooSkyAquarium {
 
   private updateBubbles(timeSec: number, dt: number, dSq: number): void {
     this.bubbleAccum += dt;
-    if (this.bubbleAccum < (this.isMobile || dSq > 1600 ? 0.036 : 0)) return;
+    if (this.bubbleAccum < (this.isMobile ? 0.055 : dSq > 1600 ? 0.036 : 0)) return;
     this.bubbleAccum = 0;
 
     for (let i = 0; i < this.bubbleAgents.length; i++) {

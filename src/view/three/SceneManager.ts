@@ -58,7 +58,7 @@ export class SceneManager {
   private readonly tmpVec = new THREE.Vector3();
   private readonly drsHelper = new DynamicResolutionController();
   private shadowSyncFrame = 0;
-  private readonly governor = new PerformanceGovernor();
+  private readonly governor = new PerformanceGovernor(isMobileDevice());
   private lastLodYaw = 0;
   private isLowPreset = false;
   private fpsGuardEnabled = true;
@@ -68,13 +68,14 @@ export class SceneManager {
   private allowBloom = false;
   private dprScaleSetting = 0.9;
   private adaptiveResEnabled = false;
+  private targetFpsSetting: number = isMobileDevice() ? 30 : 0;
   private inWarmup = false;
   private highFoliageShadows = false;
   private readonly isMobile = isMobileDevice();
 
   constructor(container: HTMLElement, world: WorldModel) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: !this.isMobile, powerPreference: 'high-performance' });
-    const dpr = Math.min(window.devicePixelRatio || 1, this.isMobile ? 0.72 : 0.9);
+    this.renderer = new THREE.WebGLRenderer({ antialias: !this.isMobile, powerPreference: this.isMobile ? 'low-power' : 'high-performance' });
+    const dpr = Math.min(window.devicePixelRatio || 1, this.isMobile ? 0.68 : 0.9);
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -116,13 +117,15 @@ export class SceneManager {
     world.events.on('time:changed', (time) => this.palette.setTimeOfDay(time));
 
     window.addEventListener('resize', this.onResize);
+    window.addEventListener('orientationchange', this.onOrientationResize);
+    window.visualViewport?.addEventListener('resize', this.onResize);
   }
 
   private syncPixelRatio(): void {
     const maxDpr = this.isMobile ? 0.9 : 1.25;
     const baseDpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     const raw = baseDpr * this.dprScaleSetting * this.drsHelper.scale;
-    const finalDpr = this.isMobile ? Math.min(0.9, Math.max(0.45, raw)) : Math.max(0.5, Math.min(1.5, raw));
+    const finalDpr = this.isMobile ? Math.min(0.86, Math.max(0.40, raw)) : Math.max(0.5, Math.min(1.5, raw));
     this.renderer.setPixelRatio(finalDpr);
     this.postProcess.setPixelRatio(finalDpr);
   }
@@ -131,6 +134,11 @@ export class SceneManager {
     this.dprScaleSetting = settings.dprScale;
     this.adaptiveResEnabled = settings.adaptiveRes;
     this.fpsGuardEnabled = settings.fpsGuard;
+    if (this.targetFpsSetting !== settings.targetFps) {
+      this.targetFpsSetting = settings.targetFps;
+      this.governor.reset();
+      this.drsHelper.reset();
+    }
     this.isLowPreset = settings.graphicsPreset === 'low';
     this.shadowQualitySetting = settings.shadowQuality;
     if (!settings.adaptiveRes && !settings.fpsGuard) this.drsHelper.reset();
@@ -141,7 +149,7 @@ export class SceneManager {
     this.allowBloom = settings.bloomEnabled;
     this.postProcess.setSharpen(settings.fsrSharpen, settings.sharpenStrength);
     this.highFoliageShadows = settings.shadowQuality === 'high' || settings.shadowQuality === 'ultra';
-    this.renderer.shadowMap.enabled = settings.shadowQuality !== 'off';
+    this.renderer.shadowMap.enabled = settings.shadowQuality !== 'off'; this.renderer.shadowMap.autoUpdate = settings.shadowQuality !== 'off';
     this.renderer.shadowMap.needsUpdate = true;
     this.atmosphere.setShadowQuality(settings.shadowQuality);
     this.atmosphere.setViewDistance(settings.viewDistance);
@@ -167,23 +175,27 @@ export class SceneManager {
   }
 
   public render(snapshot: WorldSnapshot, dt = 0.016): void {
-    const budget = this.inWarmup ? 1.0 : this.governor.update(dt, this.fpsGuardEnabled);
-    const emergencyDrs = this.fpsGuardEnabled && budget <= 0.36;
-    if (this.drsHelper.recordFrame(dt, (this.adaptiveResEnabled || emergencyDrs) && !this.inWarmup)) this.syncPixelRatio();
-    TERRAIN_DETAIL_UNIFORMS.uTerrainDetailDist.value = (this.isMobile || this.isLowPreset ? 32 : 48) * (0.38 + 0.62 * budget);
+    const rawBudget = this.inWarmup ? 1.0 : this.governor.update(dt, this.fpsGuardEnabled, this.targetFpsSetting);
+    const budget = this.isMobile && !this.inWarmup ? Math.min(0.72, rawBudget) : rawBudget;
+    const emergencyDrs = this.fpsGuardEnabled && (this.isMobile ? budget <= 0.58 : budget <= 0.36);
+    if (this.drsHelper.recordFrame(dt, (this.adaptiveResEnabled || emergencyDrs) && !this.inWarmup, this.targetFpsSetting, this.isMobile ? 0.54 : 0.68)) this.syncPixelRatio();
+    TERRAIN_DETAIL_UNIFORMS.uTerrainDetailDist.value = (this.isMobile ? 16 : this.isLowPreset ? 28 : 48) * (0.38 + 0.62 * budget);
+    TERRAIN_DETAIL_UNIFORMS.uTerrainFastMode.value = this.isMobile || this.isLowPreset || budget < 0.55 ? 1.0 : 0.0;
     this.atmosphere.setBudgetFogBoost(1 + (1 - budget) * 0.42);
     this.atmosphere.setSimpleClouds(this.isMobile || this.isLowPreset || budget < 0.52);
     const wantRendererShadow = this.shadowQualitySetting !== 'off' && (this.inWarmup || budget >= 0.38);
     if (this.renderer.shadowMap.enabled !== wantRendererShadow) {
       this.renderer.shadowMap.enabled = wantRendererShadow;
-      this.renderer.shadowMap.needsUpdate = true;
+      this.renderer.shadowMap.autoUpdate = wantRendererShadow;
+      this.renderer.shadowMap.needsUpdate = wantRendererShadow;
     }
     this.flushBuildQueue(1);
     CURVE_UNIFORMS.uCamPos.value.set(snapshot.camX, snapshot.camY, snapshot.camZ);
     TREE_WIND_UNIFORMS.uTreeTime.value += dt;
     AQUARIUM_FX_UNIFORMS.uTime.value += dt;
 
-    const targetFar = Math.max(this.baseFar, 2600, this.baseFar + snapshot.camY * 4.5);
+    const minFar = this.isMobile ? Math.max(this.baseFar * 1.4, 360) : this.isLowPreset ? Math.max(this.baseFar * 2.0, 580) : Math.max(this.baseFar * 2.5, 1400);
+    const targetFar = Math.max(this.baseFar, minFar, this.baseFar + Math.max(0, snapshot.camY) * 5.0);
     const targetFov =
       snapshot.mountKind === 'car'
         ? Math.min(this.baseFov + 10, this.baseFov - 2 + snapshot.speed * 0.28)
@@ -322,15 +334,24 @@ export class SceneManager {
   }
 
   private readonly onResize = (): void => {
-    this.camera.aspect = window.innerWidth / window.innerHeight;
+    const w = Math.max(1, window.innerWidth);
+    const h = Math.max(1, window.innerHeight);
+    this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.atmosphere.onProjectionChanged();
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.postProcess.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.setSize(w, h);
+    this.postProcess.setSize(w, h);
+  };
+
+  private readonly onOrientationResize = (): void => {
+    this.onResize();
+    window.setTimeout(this.onResize, 140);
   };
 
   public dispose(): void {
     window.removeEventListener('resize', this.onResize);
+    window.removeEventListener('orientationchange', this.onOrientationResize);
+    window.visualViewport?.removeEventListener('resize', this.onResize);
     for (const key of Array.from(this.chunkGroups.keys())) this.removeChunk(key);
     this.entityViews.dispose();
     this.alpineMountain.dispose();

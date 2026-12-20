@@ -1,4 +1,5 @@
 import type { LanguageManager } from '../language/LanguageManager.ts';
+import { isMobileDevice } from '../core/GameSettingsDefaults.ts';
 import type { PlayerSkinId } from '../model/world/data/WardrobeConfig.ts';
 import type { WorldModel } from '../model/world/WorldModel.ts';
 import type { SceneManager } from '../view/three/SceneManager.ts';
@@ -51,7 +52,7 @@ export async function runGameBootSequence(
   overlay.setProgress(82, 'models', t.loadingStageModels, 'NPCs & Ranch');
   await sceneMgr.whenAmbientEntitiesReady();
   overlay.setProgress(84, 'models', t.loadingStageModels, 'Zoo Aviary & Habitat');
-  await sceneMgr.prewarmZoo(-41, 63, 12, 5000);
+  await sceneMgr.prewarmZoo(-41, 63, isMobileDevice() ? 4 : 12, 5000);
   overlay.setProgress(86, 'shaders', t.loadingStageShaders, 'GPU Textures & Shaders');
   await sceneMgr.warmupShaders(world.getSnapshot(), (pct, detail) => {
     overlay.setProgress(pct, 'shaders', t.loadingStageShaders, detail);

@@ -65,6 +65,7 @@ export class AlpineMountainView {
   private readonly marshSphere = new THREE.Sphere(new THREE.Vector3(ALPINE_MARSH.x, ALPINE_MARSH.waterY, ALPINE_MARSH.z), ALPINE_MARSH.radius + 14);
   private readonly isMobile = isMobileDevice();
   private visDirty = true;
+  private cloudAccum = 0.1;
 
   constructor(
     textures: TexturePack,
@@ -123,7 +124,7 @@ export class AlpineMountainView {
     this.group.add(proxyMesh, this.distantWaterGroup, this.cragsGroup, this.stairGroup, this.roadRailGroup, this.skiGroup, this.marshWaterMesh, this.marshPropsGroup);
 
     const cloudMat = this.res.trackMat(createCloudMistMaterial(cloudTex, this.skyUniforms));
-    this.maxClouds = this.isMobile ? 22 : 38;
+    this.maxClouds = this.isMobile ? 8 : 38;
     const cloudGeo = this.res.trackGeo(new THREE.PlaneGeometry(1, 1));
     const cloudMeta = new Float32Array(this.maxClouds * 4);
     for (let i = 0; i < this.maxClouds; i++) {
@@ -150,7 +151,7 @@ export class AlpineMountainView {
     this.cloudInst.userData.csmReady = true;
     this.cloudInst.renderOrder = 35;
 
-    this.maxMist = this.isMobile ? 14 : 24;
+    this.maxMist = this.isMobile ? 6 : 24;
     const mistGeo = this.res.trackGeo(new THREE.PlaneGeometry(1, 1));
     mistGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(-190, 140, -780), 340);
     this.mistInst = new THREE.InstancedMesh(mistGeo, cloudMat, this.maxMist);
@@ -192,7 +193,7 @@ export class AlpineMountainView {
 
     const dSq = (camX - ALPINE_PEAK.x) ** 2 + (camZ - ALPINE_PEAK.z) ** 2;
     const inCone = dSq <= 380 * 380 || frustum.intersectsSphere(this.cullSphere);
-    this.distantWaterGroup.visible = dSq <= 2100 * 2100 && (inCone || frustum.intersectsSphere(this.rangeSphere));
+    this.distantWaterGroup.visible = dSq <= (this.isMobile ? 1200 : 2100) ** 2 && (inCone || frustum.intersectsSphere(this.rangeSphere));
     const cragDist = (this.isMobile ? 190 : 280) * (0.65 + 0.35 * budget);
     this.cragsGroup.visible = dSq <= cragDist * cragDist && inCone;
     const stairDist = (this.isMobile ? 170 : 250) * (0.65 + 0.35 * budget);
@@ -205,7 +206,7 @@ export class AlpineMountainView {
 
     const mDistSq = (camX - ALPINE_MARSH.x) ** 2 + (camZ - ALPINE_MARSH.z) ** 2;
     const marshInView = mDistSq <= 68 * 68 || frustum.intersectsSphere(this.marshSphere);
-    this.marshWaterMesh.visible = mDistSq <= 700 * 700 && marshInView;
+    this.marshWaterMesh.visible = mDistSq <= (this.isMobile ? 420 : 700) ** 2 && marshInView;
     this.marshPropsGroup.visible = mDistSq <= (this.isMobile ? 160 : 240) ** 2 && marshInView;
     this.marshBubbles.update(dt, mDistSq, marshInView);
 
@@ -214,17 +215,21 @@ export class AlpineMountainView {
     this.cloudInst.count = cCount;
     this.mistInst.count = Math.max(8, Math.floor(this.maxMist * bScale));
 
-    const t = this.skyUniforms.uTime.value;
-    for (let i = 0; i < cCount; i++) {
-      const c = this.clouds[i];
-      const ang = c.baseAngle + t * c.speed;
-      const bob = Math.sin(t * 0.25 + i) * 6;
-      this.pos.set(c.anchorX + Math.cos(ang) * c.radius, c.baseY + bob, c.anchorZ + Math.sin(ang) * c.radius);
-      this.scl.set(c.scaleX, c.scaleY, c.scaleX);
-      this.mat4.compose(this.pos, this.quat, this.scl);
-      this.cloudInst.setMatrixAt(i, this.mat4);
+    this.cloudAccum += dt;
+    if (!this.isMobile || this.cloudAccum >= 0.085) {
+      this.cloudAccum = 0;
+      const t = this.skyUniforms.uTime.value;
+      for (let i = 0; i < cCount; i++) {
+        const c = this.clouds[i];
+        const ang = c.baseAngle + t * c.speed;
+        const bob = Math.sin(t * 0.25 + i) * 6;
+        this.pos.set(c.anchorX + Math.cos(ang) * c.radius, c.baseY + bob, c.anchorZ + Math.sin(ang) * c.radius);
+        this.scl.set(c.scaleX, c.scaleY, c.scaleX);
+        this.mat4.compose(this.pos, this.quat, this.scl);
+        this.cloudInst.setMatrixAt(i, this.mat4);
+      }
+      this.cloudInst.instanceMatrix.needsUpdate = true;
     }
-    this.cloudInst.instanceMatrix.needsUpdate = true;
   }
 
   public dispose(): void {

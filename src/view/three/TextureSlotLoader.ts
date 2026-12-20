@@ -1,5 +1,22 @@
 import * as THREE from 'three';
+import { isMobileDevice } from '../../core/GameSettingsDefaults.ts';
 import { makeFallbackCanvas } from './FallbackTextures.ts';
+
+const MAX_MOBILE_TEX = 512;
+
+function downscaleForMobile(img: HTMLImageElement): CanvasImageSource {
+  if (!isMobileDevice() || (img.width <= MAX_MOBILE_TEX && img.height <= MAX_MOBILE_TEX)) return img;
+  const scale = MAX_MOBILE_TEX / Math.max(img.width, img.height);
+  const w = Math.max(1, Math.round(img.width * scale));
+  const h = Math.max(1, Math.round(img.height * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return img;
+  ctx.drawImage(img, 0, 0, w, h);
+  return canvas;
+}
 
 export interface PbrSurfaceMaps {
   readonly diff: THREE.Texture;
@@ -80,7 +97,7 @@ export function createTextureSlot(
       url,
       (img) => {
         tex.dispose();
-        tex.image = img;
+        tex.image = downscaleForMobile(img);
         tex.needsUpdate = true;
         markDone?.();
       },

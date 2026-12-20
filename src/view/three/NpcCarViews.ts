@@ -104,7 +104,7 @@ export class NpcCarViews {
   }
 
   public update(cars: readonly NpcCarSnapshot[], px: number, pz: number, frustum?: THREE.Frustum, budget = 1.0): void {
-    const maxR = (this.isMobile ? 56 : 78) * (0.55 + 0.45 * budget);
+    const maxR = (this.isMobile ? 48 : 78) * (0.55 + 0.45 * budget);
     const maxRSq = maxR * maxR;
     for (const c of cars) {
       let entry = this.entries.get(c.id);

@@ -12,6 +12,7 @@
 [![Vite](https://img.shields.io/badge/Build-Vite_8-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
 [![Cloudflare Workers](https://img.shields.io/badge/Hosted-Cloudflare_Workers-F38020?logo=cloudflare&logoColor=white)](https://silent-world.amiralisalehpoor.workers.dev)
 [![Bilingual](https://img.shields.io/badge/UI-Persian_RTL_%2F_English_LTR-10B981)](#bilingual--spatial-hud-design)
+[![Version](https://img.shields.io/badge/Version-0.2.0-0EA5E9)](#-whats-new--release-history)
 
 </div>
 
@@ -21,6 +22,7 @@
 
 - [Welcome to SilentWorld3D (The Short Version)](#-welcome-to-silentworld3d-the-short-version)
 - [Cool Features Worth Trying Right Now](#-cool-features-worth-trying-right-now)
+- [What's New & Release History](#-whats-new--release-history)
 - [The Story & Deeper Vision](#-the-story--deeper-vision)
 - [7-Angle Architectural Analysis (Diagrams)](#-7-angle-architectural-analysis)
 - [Security, Privacy & Fault Isolation](#-security-privacy--fault-isolation)
@@ -60,6 +62,18 @@ You spawn in a sunlit plaza surrounded by rolling hills, paved highways, and off
 7. **True 1st-Person Body (`V`) & Adaptive FPS Guard**: Toggle 1st-person while keeping your full body/legs visible (head hidden only from camera, preserved in shadows), backed by forward-cone culling and a closed-loop `PerformanceGovernor` (with optional `FSR-CAS` sharpening & `Bloom`).
 8. **Dynamic Atmosphere (`T`) & `Shift+C` Rig Inspector**: Cycle **Day**, golden **Sunset**, and starry **Night** with headlights (`H`), or press `Shift+C` (`Alt+C` for coords) to copy a live JSON rig & socket snapshot.
 
+
+---
+
+## 🚀 What's New & Release History
+
+### `v0.2.0` — Mobile FPS & Thermal Control, Touch UI Fix & Fullscreen Landscape
+- **Mobile Performance & Thermal Protection**: Added strict mobile budget capping (`PerformanceGovernor`), proactive thermal dynamic resolution (`DynamicResolutionController` down to `0.54` scale), lighter mobile terrain/alpine/sky fragment paths (`uTerrainFastMode` + road-loop early-out), `50%` lower tree foliage overdraw (`1` card/anchor + `MeshLambertMaterial`), single-per-frame crowd AI ticks inside `WorldModel`, tighter mobile LOD/culling/boot prewarm across NPCs, horses, wildlife, and landmarks, plus a `4 FPS` GPU cool-down mode while Settings or Map modals are open.
+- **Reliable Mobile Touch UI (`TapHelper`)**: Fixed unresponsive mobile HUD/Settings/Map/Spawner/Wardrobe/Handling buttons by stopping touch bleed-through into `touch-look-zone` (`pointer-events: auto` + `stopTouchLeak`), adding fast `pointerup` tap handling (`bindFastTap`), enlarging touch hit targets (`>= 36px`), raising map tap tolerance, and enabling smooth `pan-y` scrolling inside dialogs.
+- **Fast Fullscreen & Auto-Landscape (`MobileFullscreenHelper` + PWA Manifest)**: Added `manifest.webmanifest`, `100dvh` + notch safe-area layout, automatic first-gesture fullscreen + `screen.orientation.lock('landscape')` to clear mobile browser URL bars immediately, an in-HUD `⛶` Fullscreen Landscape toggle, and an iOS portrait hint banner.
+
+### `v0.1.0` — Initial Open-World Engine Foundation
+- Launched the 4 km × 4 km MVC-L open world with Rapier3D physics, Iranian & sports vehicles + live handling tuner, 5 procedural horses, 20-species Zoo & Sky Aquarium, Mount Silent alpine peak, Amusement Park, and bilingual `FA`/`EN` Material Design 3 spatial HUD.
 
 ---
 
@@ -492,6 +506,11 @@ export function sampleCustomMountain(x: number, z: number, baseHeight: number) {
 - **باغ‌وحش ۲۰ گونه‌ای، آکواریوم‌ها و آکواریوم آسمانی:** ۱۲ محوطه با شلترهای سه‌بعدی واقعی، مخزن کوسه و صخره، پالوداریوم قورباغه، پرندگان و **آکواریوم آسمانی حلقوی**—همراه با آپتیک پیشرفته آب (پرتوهای God-Ray، پنجره اسنل، موج‌های تعاملی، بازتاب آب و ساحل خیس).
 - **بوتیک ۷ لباسه (`E`)، گاراژ/اسپانر (`B`) و اول‌شخص واقعی (`V`):** تعویض بین ۷ استایل کاراکتر، اسپان خودرو یا حیوان با ذخیره محلی، و نمای اول‌شخص با نمایش کامل بدن و پاها.
 - **گرافیک هوشمند، زبان و منابع ۱۰۰٪ رایگان:** کنترل خودکار فریم (`PerformanceGovernor`)، پشتیبانی اختیاری از `FSR-CAS` و `Bloom`، بافت‌های `Poly Haven` (CC0)، کاراکتر `Quaternius` (CC0)، فیزیک `Rapier3D`، میزبانی رایگان `Cloudflare Workers` و تغییر آنی زبان بین **فارسی (راست‌به‌چپ)** و **انگلیسی** (`L`).
+
+### 🚀 تغییرات نسخه `0.2.0` (بهینه‌سازی موبایل، رفع مشکل دکمه‌ها و تمام‌صفحه افقی)
+- **افزایش چشمگیر FPS و جلوگیری از داغ شدن گوشی:** اعمال سقف بودجه موبایل در `PerformanceGovernor` و مقیاس‌دهی خودکار حرارتی (`DynamicResolutionController`)، سبک‌سازی شیدر زمین/کوهستان/آسمان (`uTerrainFastMode` و خروج سریع حلقه جاده)، کاهش ۵۰٪ اوردرا برگ درخت‌ها (`MeshLambertMaterial` + تک‌کارت)، اجرای یک‌بار در فریم هوش مصنوعی جمعیت در `WorldModel`، بهینه‌سازی LOD و بارگذاری NPCها/اسب‌ها/حیات‌وحش، و حالت خنک‌کننده ۴ فریم هنگام باز بودن تنظیمات یا نقشه.
+- **رفع کامل مشکل دکمه‌های لمسی در موبایل (`TapHelper`):** جلوگیری از دزدیده شدن لمس دکمه‌ها توسط لایه چرخش دوربین (`pointer-events: auto` و `stopTouchLeak`)، تشخیص سریع لمس (`bindFastTap`) حتی در فریم‌ریت پایین، بزرگ‌تر شدن دکمه‌های لمسی HUD و اسکرول روان داخل پنجره‌ها.
+- **فول‌اسکرین سریع و چرخش افقی خودکار (`MobileFullscreenHelper` + PWA):** اضافه شدن `manifest.webmanifest`، پشتیبانی `100dvh` و Safe-Area، ورود خودکار به حالت تمام‌صفحه و قفل افقی (`landscape`) با اولین لمس صفحه برای حذف نوار آدرس مرورگر، به‌همراه دکمه سریع `⛶` در HUD و راهنمای اختصاصی برای iOS.
 
 ### 🤝 راهنمای همکاری، استفاده از AiPatch و انتشار نسخه آنلاین شخصی
 

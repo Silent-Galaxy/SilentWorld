@@ -1,5 +1,6 @@
 import { readStorageString, writeStorageString } from '../../core/StorageHelper.ts';
 import type { LanguageManager } from '../../language/LanguageManager.ts';
+import { bindFastTapDirect, stopTouchLeak } from './TapHelper.ts';
 import { PLAYER_SKIN_CATALOG, type PlayerSkinId } from '../../model/world/data/WardrobeConfig.ts';
 
 const STORAGE_KEY = 'silentworld_player_skin_v1';
@@ -20,6 +21,7 @@ export class WardrobePanel {
     this.root = document.createElement('div');
     this.root.className = 'wardrobe-panel';
     this.root.style.display = 'none';
+    stopTouchLeak(this.root);
     this.root.addEventListener('click', (e) => e.stopPropagation());
     container.appendChild(this.root);
   }
@@ -72,9 +74,9 @@ export class WardrobePanel {
       </div>
     `;
 
-    this.root.querySelectorAll('[data-skin]').forEach((el) => {
-      el.addEventListener('click', () => {
-        const id = (el as HTMLElement).dataset.skin as PlayerSkinId;
+    this.root.querySelectorAll<HTMLElement>('[data-skin]').forEach((el) => {
+      bindFastTapDirect(el, () => {
+        const id = el.dataset.skin as PlayerSkinId;
         this.currentSkin = id;
         this.saveSkin(id);
         this.callbacks.onSelectSkin(id);
@@ -82,7 +84,8 @@ export class WardrobePanel {
       });
     });
 
-    this.root.querySelector('[data-btn="random"]')?.addEventListener('click', () => {
+    const rndBtn = this.root.querySelector<HTMLElement>('[data-btn="random"]');
+    if (rndBtn) bindFastTapDirect(rndBtn, () => {
       const pool = PLAYER_SKIN_CATALOG.filter((s) => s.id !== this.currentSkin);
       const pick = pool[Math.floor(Math.random() * pool.length)] ?? PLAYER_SKIN_CATALOG[0];
       this.currentSkin = pick.id;
@@ -91,8 +94,8 @@ export class WardrobePanel {
       this.render();
     });
 
-    this.root.querySelectorAll('[data-btn="close"]').forEach((btn) => {
-      btn.addEventListener('click', () => this.callbacks.onClose());
+    this.root.querySelectorAll<HTMLElement>('[data-btn="close"]').forEach((btn) => {
+      bindFastTapDirect(btn, () => this.callbacks.onClose());
     });
   }
 }

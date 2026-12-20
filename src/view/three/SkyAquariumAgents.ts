@@ -52,7 +52,7 @@ export class SkyAquariumAgents {
     this.sharedMantaGeo = buildMantaRayGeo();
     this.sharedTurtleGeo = buildSeaTurtleGeo();
 
-    const perSpecies = this.isMobile ? 16 : 30;
+    const perSpecies = this.isMobile ? 10 : 30;
     for (let sIdx = 0; sIdx < SCHOOL_SPECIES.length; sIdx++) {
       const tex = buildFishSpeciesTexture(SCHOOL_SPECIES[sIdx]);
       const mat = applySwimShader(
@@ -63,7 +63,7 @@ export class SkyAquariumAgents {
       this.addSwarm(this.sharedFishGeo, tex, mat, perSpecies, 0.155 * dir, sIdx, 2.9, 1.9, 0.56, 0.96, 0.32, 0.28);
     }
 
-    const rayCount = this.isMobile ? 4 : 6;
+    const rayCount = this.isMobile ? 3 : 6;
     const mantaMat = applySwimShader(
       new THREE.MeshStandardMaterial({ color: 0x475e78, roughness: 0.42, metalness: 0.0 }),
       'sky_manta', 3.4, 0.2, 1.2, 'wing'

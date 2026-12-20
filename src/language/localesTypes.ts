@@ -59,6 +59,9 @@ export interface LocaleDict {
   readonly surfaces: Record<string, string>;
   readonly settingsTitle: string;
   readonly settingsBtn: string;
+  readonly fullscreenBtn: string;
+  readonly mobileFsHint: string;
+  readonly mobileIosHint: string;
   readonly tabGraphics: string;
   readonly tabWorldAudio: string;
   readonly tabControls: string;
@@ -75,6 +78,8 @@ export interface LocaleDict {
   readonly sharpenStrength: string;
   readonly adaptiveRes: string;
   readonly fpsGuard: string;
+  readonly targetFps: string;
+  readonly fpsOpts: Record<string, string>;
   readonly brightness: string;
   readonly nightBrightness: string;
   readonly fovLabel: string;

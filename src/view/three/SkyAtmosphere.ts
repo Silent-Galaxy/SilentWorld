@@ -34,6 +34,8 @@ export class SkyAtmosphere {
   private viewDistance = 440;
   private lastFogBase = 0.001;
   private budgetFogBoost = 1.0;
+  private shadowsActive = false;
+  private readonly isMobile = isMobileDevice();
   private underwaterActive = false;
   private underwaterKind: WaterKind = 'none';
   private underwaterDepth = 0;
@@ -48,7 +50,7 @@ export class SkyAtmosphere {
     this.cloudTex = createSkyCloudTexture();
     this.skyDome = createSkyDome(450, this.cloudTex);
     this.skyDome.mesh.userData.csmStatic = true;
-    this.skyDome.uniforms.uSimpleClouds.value = isMobileDevice() ? 1 : 0;
+    this.skyDome.uniforms.uSimpleClouds.value = this.isMobile ? 1 : 0;
     scene.add(this.skyDome.mesh);
 
     this.iblScene = new THREE.Scene();
@@ -82,7 +84,9 @@ export class SkyAtmosphere {
   }
 
   public setShadowQuality(quality: ShadowQuality): void {
+    this.shadowsActive = quality !== 'off';
     configureCsmQuality(this.csm, quality);
+    this.csm.update();
   }
 
   public setBrightness(dayMul: number, nightMul: number): void {
@@ -178,7 +182,7 @@ export class SkyAtmosphere {
   }
 
   public onProjectionChanged(): void {
-    this.csm.updateFrustums();
+    this.csm.updateFrustums(); this.csm.update();
   }
 
   private applySample(p: AtmosphereSample, timeHours: number, forceIbl: boolean): void {
@@ -220,7 +224,7 @@ export class SkyAtmosphere {
     let hourDelta = Math.abs(timeHours - this.lastIblHour);
     if (hourDelta > 12) hourDelta = 24 - hourDelta;
     const nowMs = performance.now();
-    if (forceIbl || (hourDelta >= 1.2 && nowMs - this.lastIblMs >= 1600)) {
+    if (forceIbl || (hourDelta >= (this.isMobile ? 4.2 : 1.2) && nowMs - this.lastIblMs >= (this.isMobile ? 8000 : 1600))) {
       this.lastIblHour = timeHours;
       this.lastIblMs = nowMs;
       this.envRT?.dispose();
@@ -241,6 +245,7 @@ export class SkyAtmosphere {
     this.skyDome.mesh.position.set(camX, camY, camZ);
     this.skyDome.uniforms.uTime.value += dt;
 
+    let needCsm = this.shadowsActive;
     const spaceBlend = Math.max(0, Math.min(1, (camY - 920) / 860));
     if (
       this.lastSampleHour < 0 ||
@@ -253,6 +258,7 @@ export class SkyAtmosphere {
       this.skyDome.uniforms.uSpaceBlend.value = spaceBlend;
       this.applySample(p, timeHours, false);
       this.skyDome.uniforms.uStarIntensity.value = Math.max(p.starIntensity, spaceBlend);
+      needCsm = true;
     }
     if (this.underwaterActive) {
       const isMarsh = this.underwaterKind === 'marsh';
@@ -274,7 +280,7 @@ export class SkyAtmosphere {
         this.scene.fog.density = (isMarsh ? 0.095 : isAq ? 0.036 : 0.038) * depthMul;
       }
     }
-    this.csm.update();
+    if (needCsm && this.shadowsActive) this.csm.update();
   }
 
   public dispose(): void {

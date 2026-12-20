@@ -155,6 +155,9 @@ export class GameUiPanels {
     this.closeAllPanels();
     this.worldMapPanel.setOpen(true, this.world.getSnapshot());
   }
+  public isModalOpen(): boolean {
+    return this.settingsPanel.isOpen() || this.worldMapPanel.isOpen();
+  }
 
   private closeAllPanels(): void {
     this.handlingPanel.setOpen(false, null, null);

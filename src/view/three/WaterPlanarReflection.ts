@@ -11,7 +11,7 @@ export const SHARED_LAKE_REFLECTION = {
 };
 
 export class WaterPlanarReflection {
-  private readonly rt: THREE.WebGLRenderTarget;
+  private rt: THREE.WebGLRenderTarget | null = null;
   private readonly reflCam: THREE.PerspectiveCamera;
   private readonly worldPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -LAKE_WATER_Y);
   private readonly clipPlane = new THREE.Plane();
@@ -21,14 +21,19 @@ export class WaterPlanarReflection {
   private frameToggle = 0;
 
   constructor() {
+    this.reflCam = new THREE.PerspectiveCamera(72, 1, 0.1, 1200);
+    this.reflCam.rotation.order = 'YXZ';
+  }
+
+  private ensureTarget(): THREE.WebGLRenderTarget {
+    if (this.rt) return this.rt;
     this.rt = new THREE.WebGLRenderTarget(REFL_SIZE, REFL_SIZE, {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
       depthBuffer: true
     });
-    this.reflCam = new THREE.PerspectiveCamera(72, 1, 0.1, 1200);
-    this.reflCam.rotation.order = 'YXZ';
     SHARED_LAKE_REFLECTION.uReflTex.value = this.rt.texture;
+    return this.rt;
   }
 
   public update(
@@ -48,6 +53,7 @@ export class WaterPlanarReflection {
 
     SHARED_LAKE_REFLECTION.uReflMix.value = 0.86;
     if (this.frameToggle++ % 2 !== 0) return;
+    const rt = this.ensureTarget();
 
     if (!this.lakeWaterObj) this.lakeWaterObj = scene.getObjectByName('oasis_lake_water') ?? null;
 
@@ -97,7 +103,7 @@ export class WaterPlanarReflection {
     if (this.lakeWaterObj) this.lakeWaterObj.visible = false;
     renderer.shadowMap.autoUpdate = false;
     try {
-      renderer.setRenderTarget(this.rt);
+      renderer.setRenderTarget(rt);
       renderer.clear();
       renderer.render(scene, this.reflCam);
     } finally {
@@ -110,6 +116,6 @@ export class WaterPlanarReflection {
   public dispose(): void {
     SHARED_LAKE_REFLECTION.uReflTex.value = null;
     SHARED_LAKE_REFLECTION.uReflMix.value = 0.0;
-    this.rt.dispose();
+    this.rt?.dispose(); this.rt = null;
   }
 }

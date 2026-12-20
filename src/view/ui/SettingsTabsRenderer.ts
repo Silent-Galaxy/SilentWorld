@@ -4,7 +4,7 @@ import {
   type GraphicsPreset,
   type KeyActionId,
   type ShadowQuality,
-  type TouchMode
+  type TargetFps, type TouchMode
 } from '../../core/GameSettingsDefaults.ts';
 import type { LocaleDict } from '../../language/localesTypes.ts';
 import { formatWorldClock } from '../../model/world/WorldTimeController.ts';
@@ -36,6 +36,8 @@ export function renderSettingsTabHtml(
     const presets: Exclude<GraphicsPreset, 'custom'>[] = ['low', 'medium', 'high', 'ultra'];
     const shadows: ShadowQuality[] = ['off', 'low', 'medium', 'high', 'ultra'];
     const presetHtml = presets.map((p) => `<button type="button" class="m3-seg ${s.graphicsPreset === p ? 'active' : ''}" data-preset="${p}">${t.presets[p]}</button>`).join('');
+    const fpsOpts: TargetFps[] = [30, 45, 60, 0];
+    const fpsHtml = fpsOpts.map((f) => `<button type="button" class="m3-seg ${s.targetFps === f ? 'active' : ''}" data-fps="${f}">${t.fpsOpts[String(f)]}</button>`).join('');
     const shadowHtml = shadows.map((q) => `<button type="button" class="m3-seg ${s.shadowQuality === q ? 'active' : ''}" data-shadow="${q}">${t.shadowOpts[q]}</button>`).join('');
     const chunkHtml = [1, 2, 3].map((r) => `<button type="button" class="m3-seg ${s.chunkRadius === r ? 'active' : ''}" data-chunk="${r}">${r}</button>`).join('');
 
@@ -43,6 +45,10 @@ export function renderSettingsTabHtml(
       <div class="st-block">
         <div class="st-sub">${t.graphicsPreset}</div>
         <div class="m3-seg-group">${presetHtml}</div>
+      </div>
+      <div class="st-block">
+        <div class="st-sub">${t.targetFps}</div>
+        <div class="m3-seg-group">${fpsHtml}</div>
       </div>
       ${sliderRow('dprScale', t.dprScale, `${Math.round(s.dprScale * 100)}%`, 0.5, 1.5, 0.05, s.dprScale)}
       <div class="st-block">

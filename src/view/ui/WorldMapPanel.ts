@@ -2,6 +2,7 @@ import type { LanguageManager } from '../../language/LanguageManager.ts';
 import { createCustomWaypoint, getWorldMapPois, type WorldWaypoint } from '../../model/world/WorldMapPois.ts';
 import type { WorldSnapshot } from '../../model/world/WorldTypes.ts';
 import { WorldMapCanvas } from './WorldMapCanvas.ts';
+import { bindFastTap, bindFastTapDirect, stopTouchLeak } from './TapHelper.ts';
 
 export interface WorldMapCallbacks {
   onToggleFly(): void;
@@ -125,6 +126,8 @@ export class WorldMapPanel {
   }
 
   private bindEvents(): void {
+    stopTouchLeak(this.modal);
+    stopTouchLeak(this.navPill);
     this.modal.addEventListener('click', (e) => {
       e.stopPropagation();
       if (e.target === this.modal) this.setOpen(false);
@@ -134,19 +137,20 @@ export class WorldMapPanel {
       if (e.code === 'KeyM' || e.code === 'Escape') this.setOpen(false);
       else if (e.code === 'KeyF') this.cb.onToggleFly();
     });
-    this.modal.querySelector('[data-act="close"]')?.addEventListener('click', () => this.setOpen(false));
-    this.resetBtn.addEventListener('click', () => { this.mapCanvas.resetView(); this.redraw(); });
-    this.goBtn.addEventListener('click', () => {
+    const closeBtn = this.modal.querySelector<HTMLElement>('[data-act="close"]');
+    if (closeBtn) bindFastTapDirect(closeBtn, () => this.setOpen(false));
+    bindFastTapDirect(this.resetBtn, () => { this.mapCanvas.resetView(); this.redraw(); });
+    bindFastTapDirect(this.goBtn, () => {
       if (this.waypoint) this.lineVisible = true;
       this.cb.onWaypointChange(this.waypoint, this.lineVisible);
       this.setOpen(false);
     });
-    this.toggleLineBtn.addEventListener('click', () => {
+    bindFastTapDirect(this.toggleLineBtn, () => {
       if (!this.waypoint) return;
       this.setWaypoint(this.waypoint, !this.lineVisible);
     });
-    this.flyBtn.addEventListener('click', () => { this.cb.onToggleFly(); this.syncTexts(); });
-    this.clearBtn.addEventListener('click', () => this.setWaypoint(null, false));
+    bindFastTapDirect(this.flyBtn, () => { this.cb.onToggleFly(); this.syncTexts(); });
+    bindFastTapDirect(this.clearBtn, () => this.setWaypoint(null, false));
 
     this.canvas.addEventListener('pointerdown', (e) => {
       this.dragging = true;
@@ -165,7 +169,7 @@ export class WorldMapPanel {
         const dy = e.clientY - this.dragY;
         this.dragX = e.clientX;
         this.dragY = e.clientY;
-        if (Math.hypot(dx, dy) > 2) this.dragMoved = true;
+        if (Math.hypot(dx, dy) > 10) this.dragMoved = true;
         const s = this.mapCanvas.getScalePxPerM();
         this.mapCanvas.view.centerX -= dx / s;
         this.mapCanvas.view.centerZ -= dy / s;
@@ -188,9 +192,7 @@ export class WorldMapPanel {
       this.redraw();
     }, { passive: false });
 
-    this.listEl.addEventListener('click', (e) => {
-      const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-poi]');
-      if (!btn) return;
+    bindFastTap(this.listEl, '[data-poi]', (btn) => {
       const poi = getWorldMapPois().find((p) => p.id === btn.dataset.poi);
       if (!poi) return;
       this.mapCanvas.focusOn(poi.x, poi.z);
@@ -201,9 +203,8 @@ export class WorldMapPanel {
       if (!btn) return;
       this.setOpen(false);
     });
-    this.navPill.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
+    bindFastTap(this.navPill, '[data-act]', (btn) => {
+      const act = btn.dataset.act;
       if (act === 'line' && this.waypoint) this.setWaypoint(this.waypoint, !this.lineVisible);
       else if (act === 'fly') this.cb.onToggleFly();
       else if (act === 'map') this.setOpen(true);

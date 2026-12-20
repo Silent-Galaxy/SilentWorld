@@ -1,4 +1,4 @@
-import type { GameSettings } from '../core/GameSettingsDefaults.ts';
+import { isMobileDevice, type GameSettings } from '../core/GameSettingsDefaults.ts';
 import { loadGameSettings, resetAllGameSettings, saveGameSettings } from '../core/GameSettingsStore.ts';
 import { LanguageManager } from '../language/LanguageManager.ts';
 import { WorldModel } from '../model/world/WorldModel.ts';
@@ -7,6 +7,7 @@ import { VehicleAudio } from '../view/audio/VehicleAudio.ts';
 import { SceneManager } from '../view/three/SceneManager.ts';
 import { LoadingOverlay } from '../view/ui/LoadingOverlay.ts';
 import { WorldHud } from '../view/ui/WorldHud.ts';
+import { MobileFullscreenController } from '../view/ui/MobileFullscreenHelper.ts';
 import { runGameBootSequence } from './GameBootLoader.ts';
 import { GameUiPanels } from './GameUiPanels.ts';
 import { InputController } from './InputController.ts';
@@ -24,10 +25,14 @@ export class GameController {
   private readonly panels: GameUiPanels;
   private readonly loadingOverlay: LoadingOverlay;
   private settings: GameSettings;
+  private readonly mobileFs: MobileFullscreenController;
+  private readonly isMobile = isMobileDevice();
   private booted = false;
-
+  private pagePaused = false;
   private rafId = 0;
   private lastTimeMs = 0;
+  private lastRenderMs = 0;
+  private lastSettingsMs = 0;
   private accumulator = 0;
   private fpsFrames = 0;
   private fpsTimerMs = 0;
@@ -44,7 +49,8 @@ export class GameController {
       onCycleTime: () => this.world.cycleTimeOfDay(),
       onToggleCamera: () => this.world.toggleCameraView(),
       onCopyCoords: () => this.copyCurrentCoords(),
-      onOpenMap: () => this.panels.toggleMap()
+      onOpenMap: () => this.panels.toggleMap(),
+      onToggleFullscreen: () => this.mobileFs.toggleFullscreen()
 
     });
     this.audio = new VehicleAudio();
@@ -56,7 +62,7 @@ export class GameController {
       onCycleTime: () => this.world.cycleTimeOfDay(),
       onCopyCoords: () => this.copyCurrentCoords(),
       onInspectEntity: () => this.copyEntitySpec(),
-      onToggleLang: () => this.langMgr.toggle(),
+      onToggleLang: () => { this.langMgr.toggle(); this.mobileFs.syncBanner(); },
       onEnterExit: () => this.panels.handleEnterExit(),
       onToggleLights: () => this.world.toggleHeadlights(),
       onResetVehicle: () => this.world.resetActiveVehicle(),
@@ -87,6 +93,8 @@ export class GameController {
     );
     this.applyAllSettings(this.settings, false);
     this.loadingOverlay = new LoadingOverlay(container, this.langMgr);
+    this.mobileFs = new MobileFullscreenController(container, this.langMgr);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
   }
 
   public start(): void {
@@ -99,26 +107,48 @@ export class GameController {
     this.loadingOverlay.dismiss();
     this.lastTimeMs = performance.now();
     this.fpsTimerMs = this.lastTimeMs;
-    this.rafId = requestAnimationFrame(this.loop);
+    if (!document.hidden) this.rafId = requestAnimationFrame(this.loop);
   }
 
-  private readonly loop = (nowMs: number): void => {
-    const frameDt = Math.min(0.1, (nowMs - this.lastTimeMs) / 1000);
-    this.lastTimeMs = nowMs;
-    this.accumulator = Math.min(this.accumulator + frameDt, FIXED_DT * 2);
+  private readonly onVisibilityChange = (): void => {
+    if (document.hidden) {
+      this.pagePaused = true;
+      cancelAnimationFrame(this.rafId);
+      return;
+    }
+    this.pagePaused = false;
+    this.lastTimeMs = performance.now();
+    this.lastRenderMs = 0;
+    this.fpsTimerMs = this.lastTimeMs;
+    this.fpsFrames = 0;
+    this.accumulator = 0;
+    if (this.booted) this.rafId = requestAnimationFrame(this.loop);
+  };
 
+  private readonly loop = (nowMs: number): void => {
+    if (this.pagePaused) return;
+    const modalCool = this.isMobile && this.panels.isModalOpen() && nowMs - this.lastSettingsMs > 400;
+    const capFps = modalCool ? 4 : this.settings.targetFps;
+    if (capFps > 0 && this.lastRenderMs > 0 && nowMs - this.lastRenderMs < 1000 / capFps - 2.0) {
+      this.rafId = requestAnimationFrame(this.loop);
+      return;
+    }
+    const frameDt = Math.min(0.1, Math.max(0.001, (nowMs - this.lastTimeMs) / 1000));
+    this.lastTimeMs = nowMs;
+    this.lastRenderMs = nowMs;
+    const maxAcc = modalCool ? FIXED_DT : this.isMobile ? FIXED_DT * 2 : FIXED_DT * 3;
+    this.accumulator = Math.min(this.accumulator + frameDt, maxAcc);
     const currentInput = this.input.sample();
     this.world.setCrowdBudget(this.sceneMgr.getEffectiveBudget());
     while (this.accumulator >= FIXED_DT) {
-      this.world.tick(currentInput, FIXED_DT);
-      this.accumulator -= FIXED_DT;
+      const nextAcc = this.accumulator - FIXED_DT;
+      this.world.tick(currentInput, FIXED_DT, nextAcc < FIXED_DT);
+      this.accumulator = nextAcc;
     }
-
     const snap = this.world.getSnapshot();
     this.sceneMgr.render(snap, frameDt);
     this.audio.update(snap);
     this.explorerAudio.update(snap);
-
     this.fpsFrames++;
     if (nowMs - this.fpsTimerMs >= 500) {
       this.currentFps = Math.round((this.fpsFrames * 1000) / (nowMs - this.fpsTimerMs));
@@ -127,12 +157,13 @@ export class GameController {
     }
     this.hud.update(snap, this.sceneMgr.getStats(), this.currentFps, this.langMgr);
     this.panels.update(snap);
-
     this.rafId = requestAnimationFrame(this.loop);
   };
 
   private applyAllSettings(next: GameSettings, persist = true): void {
     this.settings = next;
+    this.lastSettingsMs = performance.now();
+    this.lastRenderMs = 0;
     if (persist) saveGameSettings(next);
     this.world.setChunkStreamRadius(next.chunkRadius);
     this.world.setTimeSpeedMultiplier(next.timeSpeed);
@@ -166,7 +197,9 @@ export class GameController {
 
   public dispose(): void {
     if (this.booted) cancelAnimationFrame(this.rafId);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
     this.panels.dispose();
+    this.mobileFs.dispose();
     this.input.dispose();
     this.sceneMgr.dispose();
     this.audio.dispose();

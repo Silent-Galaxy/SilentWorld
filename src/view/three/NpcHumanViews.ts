@@ -132,7 +132,12 @@ export class NpcHumanViews {
 
   private collectMeshes(entry: NpcHumanEntry): void {
     entry.meshes.length = 0;
-    entry.group.traverse((o) => { if (o instanceof THREE.Mesh) entry.meshes.push(o); });
+    entry.group.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        if (this.isMobile) o.receiveShadow = false;
+        entry.meshes.push(o);
+      }
+    });
   }
 
   private setShadowCast(entry: NpcHumanEntry, cast: boolean): void {
@@ -180,7 +185,7 @@ export class NpcHumanViews {
     entry.carryBroomW = damp(entry.carryBroomW, holdingBroom && npc.activity !== 'sweep' ? 1 : 0, 8, dt);
 
     entry.headYaw = damp(entry.headYaw, clamp(normAngle(npc.lookYaw - npc.yaw), -0.65, 0.65), 8, dt);
-    if (dist > 14) return;
+    if (dist > (this.isMobile ? 9 : 14)) return;
 
     applyNpcUpperBodyPoses(
       actor.bones, entry.group, npc.phaseClock, entry.headYaw,
@@ -201,7 +206,7 @@ export class NpcHumanViews {
 
   public update(humans: readonly NpcPersonSnapshot[], px: number, pz: number, dt = 0.016, frustum?: THREE.Frustum, broomHolderId: string | null = null, budget = 1.0): void {
     const scale = this.warmupMode ? 1 : (0.55 + 0.45 * budget);
-    const maxDistSq = (this.isMobile ? 400 : 676) * scale * scale;
+    const maxDistSq = (this.isMobile ? 225 : 676) * scale * scale;
     for (const h of humans) {
       let entry = this.entries.get(h.id);
       if (h.sheltered) {
@@ -231,7 +236,7 @@ export class NpcHumanViews {
       entry.group.rotation.set(0, h.yaw, 0, 'YXZ');
 
       entry.accumDt += dt;
-      const minInterval = dist <= 9 ? 0.016 : dist <= 18 ? 0.048 : 0.095;
+      const minInterval = this.isMobile ? (dist <= 7 ? 0.045 : dist <= 12 ? 0.085 : 0.14) : (dist <= 9 ? 0.016 : dist <= 18 ? 0.048 : 0.095);
       if (entry.accumDt < minInterval) continue;
       const stepDt = entry.accumDt;
       entry.accumDt = 0;

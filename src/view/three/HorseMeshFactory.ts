@@ -192,13 +192,13 @@ export function createHorseVisual(
         const terrainY = cachedTerrY;
         const camD = next.occupied || camX === undefined || camZ === undefined ? 0 : Math.hypot(next.x - camX, next.z - camZ);
         bioFx.group.visible = next.occupied || camD <= 40;
-        if (!warmupMode && !next.occupied && camD > (isMobile ? 42 : 62)) { group.visible = false; wasHidden = true; return; }
-        const wantCov = warmupMode || next.occupied || camD < 9;
+        if (!warmupMode && !next.occupied && camD > (isMobile ? 34 : 62)) { group.visible = false; wasHidden = true; return; }
+        const wantCov = warmupMode || (isMobile ? next.occupied || camD < 4.5 : next.occupied || camD < 9);
         if (coveringsOn !== wantCov) {
           coveringsOn = wantCov;
           procAnimal.setCoverings(wantCov);
         }
-        const wantLod: 0 | 1 | 2 = warmupMode || next.occupied || camD < 8 ? 0 : camD < 20 ? 1 : 2;
+        const wantLod: 0 | 1 | 2 = warmupMode || next.occupied || camD < (isMobile ? 4 : 8) ? 0 : camD < (isMobile ? 12 : 20) ? 1 : 2;
         if (currentLod !== wantLod) {
           currentLod = wantLod;
           procAnimal.setLod(wantLod);

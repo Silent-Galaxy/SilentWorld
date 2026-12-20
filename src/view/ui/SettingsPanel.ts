@@ -1,4 +1,5 @@
 import type { GameSettings } from '../../core/GameSettingsDefaults.ts';
+import { stopTouchLeak } from './TapHelper.ts';
 import type { LanguageManager } from '../../language/LanguageManager.ts';
 import { bindSettingsPanelEvents, type SettingsBindState } from './SettingsEvents.ts';
 import { renderSettingsTabHtml, type SettingsTabId } from './SettingsTabsRenderer.ts';
@@ -27,6 +28,7 @@ export class SettingsPanel {
     this.backdrop = document.createElement('div');
     this.backdrop.className = 'm3-modal-backdrop';
     this.backdrop.style.display = 'none';
+    stopTouchLeak(this.backdrop);
     this.backdrop.addEventListener('click', (e) => {
       e.stopPropagation();
       if (e.target === this.backdrop) this.setOpen(false);
@@ -84,6 +86,7 @@ export class SettingsPanel {
     ];
     const tabBtns = tabs.map((tb) => `<button type="button" class="m3-tab ${this.state.activeTab === tb.id ? 'active' : ''}" data-tab="${tb.id}">${tb.label}</button>`).join('');
 
+    const prevScroll = this.backdrop.querySelector('.m3-dialog-body')?.scrollTop ?? 0;
     this.backdrop.innerHTML = `
       <div class="m3-dialog">
         <div class="m3-dialog-head">
@@ -98,6 +101,8 @@ export class SettingsPanel {
         </div>
       </div>
     `;
+    const bodyEl = this.backdrop.querySelector('.m3-dialog-body');
+    if (bodyEl) bodyEl.scrollTop = prevScroll;
     bindSettingsPanelEvents(this.backdrop, this.state, {
       commit: (next) => this.commit(next),
       close: () => this.setOpen(false),

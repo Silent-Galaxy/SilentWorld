@@ -160,7 +160,7 @@ export class AnimalVisualPool {
 
     let shadowCount = 0;
     const rangeMul = this.warmupMode ? 1 : (0.48 + 0.52 * budget);
-    const covSq = (this.isMobile ? 16 : Math.min(this.cfg.covDistSq, 36)) * (0.5 + 0.5 * budget);
+    const covSq = (this.isMobile ? 9 : Math.min(this.cfg.covDistSq, 36)) * (0.5 + 0.5 * budget);
     const maxShadows = this.isMobile || budget < 0.5 ? 0 : 1;
     const fwdX = -Math.sin(snap.camYaw);
     const fwdZ = -Math.cos(snap.camYaw);
@@ -182,7 +182,7 @@ export class AnimalVisualPool {
 
       const wantCov = this.warmupMode || dSq <= covSq;
       if (rt.coveringsOn !== wantCov) { rt.coveringsOn = wantCov; a.setCoverings(wantCov); }
-      const wantLod: 0 | 1 | 2 = this.warmupMode || dSq <= (item.role === 'reptile' ? 144 : this.isMobile ? 12 : 20) ? 0 : dSq <= (item.role === 'reptile' ? 324 : this.isMobile ? 81 : 121) ? 1 : 2;
+      const wantLod: 0 | 1 | 2 = this.warmupMode || dSq <= (item.role === 'reptile' ? (this.isMobile ? 64 : 144) : this.isMobile ? 9 : 20) ? 0 : dSq <= (item.role === 'reptile' ? (this.isMobile ? 196 : 324) : this.isMobile ? 64 : 121) ? 1 : 2;
       if (rt.lod !== wantLod) { rt.lod = wantLod; a.setLod(wantLod); }
       const isSmall = item.role === 'swimmer' || item.role === 'amphibian' || item.role === 'reptile' || item.kind === 'chicken' || item.kind === 'cat' || item.kind === 'rabbit' || item.kind === 'crow' || item.kind === 'rat' || item.kind === 'spider';
       const allowShadow = !isSmall && dSq <= 64 && shadowCount < maxShadows;
@@ -198,7 +198,7 @@ export class AnimalVisualPool {
       const fwdDot = dx * fwdX + dz * fwdZ;
       const peripheral = !this.warmupMode && dSq > 64 && (fwdDot <= 0 || fwdDot * fwdDot < dSq * 0.2);
       rt.accumDt += dt;
-      const interval = peripheral ? 0.085 : moving || isModel3d ? (dSq <= 144 ? 0 : 0.036) : (dSq <= 144 ? 0.036 : dSq <= 625 ? 0.065 : 0.11);
+      const interval = peripheral ? (this.isMobile ? 0.12 : 0.085) : moving || isModel3d ? (dSq <= (this.isMobile ? 64 : 144) ? (this.isMobile ? 0.025 : 0) : 0.048) : (dSq <= 144 ? 0.045 : dSq <= 625 ? 0.08 : 0.13);
       if (rt.accumDt < interval) continue;
       const stepDt = Math.min(0.05, rt.accumDt); rt.accumDt = 0;
 

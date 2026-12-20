@@ -4,10 +4,11 @@ import {
   type GraphicsPreset,
   type KeyActionId,
   type ShadowQuality,
-  type TouchMode
+  type TargetFps, type TouchMode
 } from '../../core/GameSettingsDefaults.ts';
 import { applyPresetToSettings } from '../../core/GameSettingsStore.ts';
 import { formatWorldClock } from '../../model/world/WorldTimeController.ts';
+import { bindFastTapDirect } from './TapHelper.ts';
 import type { SettingsPanelCallbacks } from './SettingsPanel.ts';
 import type { SettingsTabId } from './SettingsTabsRenderer.ts';
 
@@ -31,7 +32,7 @@ export function bindSettingsPanelEvents(
   actions: SettingsBindActions
 ): void {
   backdrop.querySelectorAll<HTMLElement>('[data-tab]').forEach((el) => {
-    el.addEventListener('click', () => {
+    bindFastTapDirect(el, () => {
       state.activeTab = el.dataset.tab as SettingsTabId;
       state.capturingKey = null;
       actions.callbacks.onKeybindCapture(false);
@@ -60,7 +61,7 @@ export function bindSettingsPanelEvents(
   });
 
   backdrop.querySelectorAll<HTMLElement>('[data-toggle]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    bindFastTapDirect(btn, () => {
       const id = btn.dataset.toggle as 'bloomEnabled' | 'fsrSharpen' | 'adaptiveRes' | 'fpsGuard' | 'audioEnabled' | 'invertY';
       const next = { ...state.settings, [id]: !state.settings[id] };
       if (id === 'bloomEnabled' || id === 'fsrSharpen' || id === 'adaptiveRes' || id === 'fpsGuard') next.graphicsPreset = 'custom';
@@ -70,31 +71,37 @@ export function bindSettingsPanelEvents(
   });
 
   backdrop.querySelectorAll<HTMLElement>('[data-preset]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    bindFastTapDirect(btn, () => {
       actions.commit(applyPresetToSettings(state.settings, btn.dataset.preset as Exclude<GraphicsPreset, 'custom'>));
       actions.render();
     });
   });
   backdrop.querySelectorAll<HTMLElement>('[data-shadow]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    bindFastTapDirect(btn, () => {
       actions.commit({ ...state.settings, graphicsPreset: 'custom', shadowQuality: btn.dataset.shadow as ShadowQuality });
       actions.render();
     });
   });
   backdrop.querySelectorAll<HTMLElement>('[data-chunk]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    bindFastTapDirect(btn, () => {
       actions.commit({ ...state.settings, graphicsPreset: 'custom', chunkRadius: Number(btn.dataset.chunk) });
       actions.render();
     });
   });
+  backdrop.querySelectorAll<HTMLElement>('[data-fps]').forEach((btn) => {
+    bindFastTapDirect(btn, () => {
+      actions.commit({ ...state.settings, targetFps: Number(btn.dataset.fps) as TargetFps });
+      actions.render();
+    });
+  });
   backdrop.querySelectorAll<HTMLElement>('[data-tmode]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    bindFastTapDirect(btn, () => {
       actions.commit({ ...state.settings, touchMode: btn.dataset.tmode as TouchMode });
       actions.render();
     });
   });
   backdrop.querySelectorAll<HTMLElement>('[data-rebind]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    bindFastTapDirect(btn, () => {
       state.capturingKey = btn.dataset.rebind as KeyActionId;
       actions.callbacks.onKeybindCapture(true);
       actions.render();
@@ -102,7 +109,7 @@ export function bindSettingsPanelEvents(
   });
 
   backdrop.querySelectorAll<HTMLElement>('[data-act]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    bindFastTapDirect(btn, () => {
       const act = btn.dataset.act;
       if (act === 'close') actions.close();
       else if (act === 'resetAll') {

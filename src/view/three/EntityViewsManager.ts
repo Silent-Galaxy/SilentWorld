@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isMobileDevice } from '../../core/GameSettingsDefaults.ts';
 import type { WorldSnapshot } from '../../model/world/WorldModel.ts';
 import type { TreeProp } from '../../model/world/ChunkDataBuilder.ts';
 import { createHelicopterVisual, type HelicopterVisual } from './HelicopterMeshFactory.ts';
@@ -43,6 +44,7 @@ export class EntityViewsManager {
   private readonly activeIds = new Set<string>();
   private managersDisposed = false;
   private warmupMode = false;
+  private readonly isMobile = isMobileDevice();
 
   constructor(
     scene: THREE.Scene,
@@ -99,7 +101,7 @@ export class EntityViewsManager {
   public whenAmbientEntitiesReady(timeoutMs = 10000): Promise<void> {
     const guards: Promise<void>[] = [
       this.stableHerd.prewarmAll(6000),
-      this.wildlife.prewarmNearby(0, 22, 5, 6000)
+      this.wildlife.prewarmNearby(0, 22, this.isMobile ? 2 : 5, 6000)
     ];
     if (this.npcHumans) guards.push(this.npcHumans.whenReady(8000));
     return Promise.race([
@@ -130,14 +132,23 @@ export class EntityViewsManager {
         this.carVisuals.set(v.id, vis);
         this.scene.add(vis.group);
       }
-      vis.update(v, snap.activeVehicle?.id === v.id, dt, frustum);
+      const activeCar = snap.activeVehicle?.id === v.id;
+      if (!this.warmupMode && this.isMobile && !activeCar && (v.x - snap.x) ** 2 + (v.z - snap.z) ** 2 > 5625) {
+        vis.group.visible = false;
+      } else {
+        vis.update(v, activeCar, dt, frustum);
+      }
     }
 
     if (!this.heliVisual) {
       this.heliVisual = createHelicopterVisual(this.assetLoader, this.onAttachCsm);
       this.scene.add(this.heliVisual.group);
     }
-    this.heliVisual.update(snap.heli, dt, frustum);
+    if (!this.warmupMode && this.isMobile && !snap.heli.occupied && (snap.heli.x - snap.x) ** 2 + (snap.heli.z - snap.z) ** 2 > 13225) {
+      this.heliVisual.group.visible = false;
+    } else {
+      this.heliVisual.update(snap.heli, dt, frustum);
+    }
 
     this.activeIds.clear();
     for (let i = 0; i < snap.horses.length; i++) this.activeIds.add(snap.horses[i].id);
@@ -220,6 +231,10 @@ export class EntityViewsManager {
       } else if (n === 'amusement_park_view') {
         const dSq = (snap.x - 686) ** 2 + (snap.z + 583) ** 2;
         lm.group.visible = dSq <= (215 * lmScale) ** 2 && (!frustum || dSq <= 5625 || frustum.intersectsSphere(this.lmSphere.set(this.lmSphere.center.set(686, 44, -583), 76)));
+      } else if (n === 'stable_and_lake') {
+        const stSq = (snap.x - 61) ** 2 + (snap.z - 25) ** 2;
+        const lkSq = (snap.x + 340) ** 2 + (snap.z + 110) ** 2;
+        lm.group.visible = stSq <= (125 * lmScale) ** 2 || lkSq <= (170 * lmScale) ** 2;
       }
       if (lm.group.visible) lm.update?.(nowSec, snap.x, snap.z, snap.npcHumans, frustum);
     }

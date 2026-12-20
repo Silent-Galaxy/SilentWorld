@@ -1,4 +1,5 @@
 import type { LanguageManager } from '../../language/LanguageManager.ts';
+import { bindFastTapDirect, stopTouchLeak } from './TapHelper.ts';
 import type { VehicleSnapshot } from '../../model/entities/vehicle/VehicleTypes.ts';
 
 export class VehicleGaugeHud {
@@ -71,10 +72,8 @@ export class VehicleGaugeHud {
     this.tiresEl = q('tires');
     this.tuneBtn = q('tune');
 
-    this.tuneBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.onOpenHandling?.();
-    });
+    stopTouchLeak(this.box);
+    bindFastTapDirect(this.tuneBtn, () => this.onOpenHandling?.());
     parent.appendChild(this.box);
   }
 

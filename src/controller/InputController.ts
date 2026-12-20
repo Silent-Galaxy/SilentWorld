@@ -15,7 +15,6 @@ export interface InputActions {
   onToggleSpawner(): void;
   onToggleCamera(): void;
   onToggleMap(): void;
-
   onToggleSettings(): void;
   onUserGesture(): void;
   onPointerLockChange(locked: boolean): void;
@@ -31,6 +30,7 @@ export class InputController {
   private lastDragX = 0;
   private lastDragY = 0;
   private crouchToggled = false;
+  private lastPointerType = 'mouse';
   private settings: GameSettings = createDefaultGameSettings();
   private layoutEditing = false;
   private keybindCapture = false;
@@ -92,7 +92,7 @@ export class InputController {
       this.dragMoved = false;
       return;
     }
-    if (!this.layoutEditing && document.pointerLockElement !== this.target) {
+    if (this.lastPointerType !== 'touch' && !this.layoutEditing && document.pointerLockElement !== this.target) {
       this.requestLockSafe();
     }
   };
@@ -116,6 +116,7 @@ export class InputController {
   private readonly onLockError = (): void => this.actions.onPointerLockChange(false);
 
   private readonly onPointerDown = (e: PointerEvent): void => {
+    this.lastPointerType = e.pointerType || 'mouse';
     if (this.layoutEditing || document.pointerLockElement === this.target || e.button !== 0) return;
     this.dragging = true;
     this.dragMoved = false;
@@ -148,7 +149,6 @@ export class InputController {
     if (Math.abs(dx) + Math.abs(dy) > 2) this.dragMoved = true;
     this.actions.onLookDelta(-dx * sens * 1.15, -dy * sens * 1.15 * inv);
   };
-
   private readonly onBlur = (): void => {
     this.keys.clear();
     this.dragging = false;

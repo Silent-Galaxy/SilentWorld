@@ -25,7 +25,8 @@ export function updateNpcShelterSchedule(
   crowdBudget: number
 ): void {
   const norm = Math.max(0, Math.min(1, (crowdBudget - 0.3) / 0.65));
-  const maxOut = Math.max(6, Math.min(walkers.length, Math.round(6 + (walkers.length - 6) * norm)));
+  const lowCap = crowdBudget < 0.72 ? 4 : 6;
+  const maxOut = Math.max(lowCap, Math.min(walkers.length, Math.round(lowCap + (walkers.length - lowCap) * norm * (crowdBudget < 0.72 ? 0.65 : 1))));
 
   let outCount = 0;
   let retreatingCount = 0;

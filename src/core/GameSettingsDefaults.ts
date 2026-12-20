@@ -1,6 +1,7 @@
 export type GraphicsPreset = 'low' | 'medium' | 'high' | 'ultra' | 'custom';
 export type ShadowQuality = 'off' | 'low' | 'medium' | 'high' | 'ultra';
 export type TouchMode = 'auto' | 'always' | 'off';
+export type TargetFps = 0 | 30 | 45 | 60;
 
 export type KeyActionId =
   | 'forward'
@@ -55,6 +56,7 @@ export interface GameSettings {
   sharpenStrength: number;
   adaptiveRes: boolean;
   fpsGuard: boolean;
+  targetFps: TargetFps;
   brightness: number;
   nightBrightness: number;
   fov: number;
@@ -78,7 +80,7 @@ export const GRAPHICS_PRESET_PATCHES: Record<
     'dprScale' | 'shadowQuality' | 'viewDistance' | 'chunkRadius' | 'bloomEnabled' | 'fsrSharpen' | 'sharpenStrength' | 'adaptiveRes' | 'fpsGuard'
   >
 > = {
-  low: { dprScale: 0.72, shadowQuality: 'off', viewDistance: 280, chunkRadius: 1, bloomEnabled: false, fsrSharpen: false, sharpenStrength: 0.5, adaptiveRes: false, fpsGuard: true },
+  low: { dprScale: 0.65, shadowQuality: 'off', viewDistance: 260, chunkRadius: 1, bloomEnabled: false, fsrSharpen: false, sharpenStrength: 0.5, adaptiveRes: false, fpsGuard: true },
   medium: { dprScale: 0.9, shadowQuality: 'low', viewDistance: 380, chunkRadius: 1, bloomEnabled: false, fsrSharpen: false, sharpenStrength: 0.45, adaptiveRes: false, fpsGuard: true },
   high: { dprScale: 1.0, shadowQuality: 'high', viewDistance: 520, chunkRadius: 2, bloomEnabled: true, fsrSharpen: false, sharpenStrength: 0.35, adaptiveRes: false, fpsGuard: false },
   ultra: { dprScale: 1.2, shadowQuality: 'ultra', viewDistance: 680, chunkRadius: 3, bloomEnabled: true, fsrSharpen: false, sharpenStrength: 0.25, adaptiveRes: false, fpsGuard: false }
@@ -157,6 +159,7 @@ export function createDefaultGameSettings(): GameSettings {
   return {
     graphicsPreset: preset,
     ...GRAPHICS_PRESET_PATCHES[preset],
+    targetFps: mobile ? 30 : 0,
     brightness: 1.0,
     nightBrightness: 1.05,
     fov: 72,

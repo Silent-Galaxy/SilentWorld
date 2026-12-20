@@ -42,9 +42,13 @@ export class TouchControlsOverlay {
   private lookPointerId: number | null = null;
   private lookLastX = 0;
   private lookLastY = 0;
+  private stickCx = 0;
+  private stickCy = 0;
+  private stickMaxR = 44;
   private sprintToggled = false;
   private crouchToggled = false;
   private lastUiStateKey = '';
+  private readonly btnPointers = new Map<number, TouchButtonKind>();
 
   constructor(
     container: HTMLElement,
@@ -93,6 +97,8 @@ export class TouchControlsOverlay {
 
     this.bindEvents();
     window.addEventListener('resize', this.onResize);
+    window.addEventListener('orientationchange', this.onOrientationResize);
+    window.visualViewport?.addEventListener('resize', this.onResize);
     this.applySettings(initial);
   }
 
@@ -116,7 +122,8 @@ export class TouchControlsOverlay {
   private resetModeControls(): void {
     this.sprintToggled = false;
     this.crouchToggled = false;
-    this.cb.onTouchInput({ jump: false, sprint: false, crouch: false, descend: false, pedalForward: 0 });
+    this.btnPointers.clear();
+    this.cb.onTouchInput({ moveForward: 0, moveRight: 0, jump: false, sprint: false, crouch: false, descend: false, pedalForward: 0 });
   }
 
   public update(snap: WorldSnapshot): void {
@@ -153,12 +160,21 @@ export class TouchControlsOverlay {
   }
 
   private readonly onResize = (): void => this.editor.applyPositions(this.settings, this.joystickEl, this.btns);
+  private readonly onOrientationResize = (): void => {
+    this.onResize();
+    window.setTimeout(this.onResize, 140);
+  };
 
   private bindEvents(): void {
     this.joystickEl.addEventListener('pointerdown', (e) => {
       if (this.editor.editing) return this.editor.startDrag('joystick', e);
       e.preventDefault();
       e.stopPropagation();
+      try { this.joystickEl.setPointerCapture(e.pointerId); } catch {}
+      const r = this.joystickEl.getBoundingClientRect();
+      this.stickCx = r.left + r.width * 0.5;
+      this.stickCy = r.top + r.height * 0.5;
+      this.stickMaxR = Math.max(24, r.width * 0.4);
       this.stickPointerId = e.pointerId;
       this.updateStick(e);
     });
@@ -168,11 +184,12 @@ export class TouchControlsOverlay {
         if (this.editor.editing) return this.editor.startDrag(id, e);
         e.preventDefault();
         e.stopPropagation();
+        try { btn.setPointerCapture(e.pointerId); } catch {}
         const kind = btn.dataset.kind as TouchButtonKind;
-        if (kind === 'jumpHold') this.cb.onTouchInput({ jump: true });
-        else if (kind === 'descendHold') this.cb.onTouchInput({ descend: true });
-        else if (kind === 'gasHold') this.cb.onTouchInput({ pedalForward: 1 });
-        else if (kind === 'brakeHold') this.cb.onTouchInput({ pedalForward: -1 });
+        if (kind === 'jumpHold') { this.btnPointers.set(e.pointerId, kind); this.cb.onTouchInput({ jump: true }); }
+        else if (kind === 'descendHold') { this.btnPointers.set(e.pointerId, kind); this.cb.onTouchInput({ descend: true }); }
+        else if (kind === 'gasHold') { this.btnPointers.set(e.pointerId, kind); this.cb.onTouchInput({ pedalForward: 1 }); }
+        else if (kind === 'brakeHold') { this.btnPointers.set(e.pointerId, kind); this.cb.onTouchInput({ pedalForward: -1 }); }
         else if (kind === 'crouchToggle') {
           this.crouchToggled = !this.crouchToggled;
           this.cb.onTouchInput({ crouch: this.crouchToggled });
@@ -183,12 +200,11 @@ export class TouchControlsOverlay {
           this.cb.onAction(id as 'interact' | 'camera' | 'fly' | 'lights');
         }
       });
-      const release = (): void => {
+      const release = (e: PointerEvent): void => {
         if (this.editor.editing) return;
-        const kind = btn.dataset.kind as TouchButtonKind;
-        if (kind === 'jumpHold') this.cb.onTouchInput({ jump: false });
-        else if (kind === 'descendHold') this.cb.onTouchInput({ descend: false });
-        else if (kind === 'gasHold' || kind === 'brakeHold') this.cb.onTouchInput({ pedalForward: 0 });
+        const tracked = this.btnPointers.get(e.pointerId) ?? (btn.dataset.kind as TouchButtonKind);
+        this.btnPointers.delete(e.pointerId);
+        this.releaseBtnKind(tracked);
       };
       btn.addEventListener('pointerup', release);
       btn.addEventListener('pointercancel', release);
@@ -196,6 +212,7 @@ export class TouchControlsOverlay {
 
     this.lookZone.addEventListener('pointerdown', (e) => {
       if (this.editor.editing) return;
+      try { this.lookZone.setPointerCapture(e.pointerId); } catch {}
       this.lookPointerId = e.pointerId;
       this.lookLastX = e.clientX;
       this.lookLastY = e.clientY;
@@ -203,6 +220,7 @@ export class TouchControlsOverlay {
     window.addEventListener('pointermove', this.onMove);
     window.addEventListener('pointerup', this.onUp);
     window.addEventListener('pointercancel', this.onUp);
+    window.addEventListener('blur', this.onWindowBlur);
   }
 
   private readonly onMove = (e: PointerEvent): void => {
@@ -224,6 +242,11 @@ export class TouchControlsOverlay {
 
   private readonly onUp = (e: PointerEvent): void => {
     this.editor.handleUp(e);
+    const held = this.btnPointers.get(e.pointerId);
+    if (held) {
+      this.btnPointers.delete(e.pointerId);
+      this.releaseBtnKind(held);
+    }
     if (e.pointerId === this.stickPointerId) {
       this.stickPointerId = null;
       this.knobEl.style.transform = 'translate(-50%, -50%)';
@@ -232,13 +255,23 @@ export class TouchControlsOverlay {
     if (e.pointerId === this.lookPointerId) this.lookPointerId = null;
   };
 
+  private releaseBtnKind(kind: TouchButtonKind): void {
+    if (kind === 'jumpHold') this.cb.onTouchInput({ jump: false });
+    else if (kind === 'descendHold') this.cb.onTouchInput({ descend: false });
+    else if (kind === 'gasHold' || kind === 'brakeHold') this.cb.onTouchInput({ pedalForward: 0 });
+  }
+
+  private readonly onWindowBlur = (): void => {
+    this.stickPointerId = null;
+    this.lookPointerId = null;
+    this.knobEl.style.transform = 'translate(-50%, -50%)';
+    this.resetModeControls();
+  };
+
   private updateStick(e: PointerEvent): void {
-    const r = this.joystickEl.getBoundingClientRect();
-    const cx = r.left + r.width * 0.5;
-    const cy = r.top + r.height * 0.5;
-    const maxR = Math.max(24, r.width * 0.4);
-    let dx = e.clientX - cx;
-    let dy = e.clientY - cy;
+    const maxR = this.stickMaxR || 44;
+    let dx = e.clientX - this.stickCx;
+    let dy = e.clientY - this.stickCy;
     const dist = Math.hypot(dx, dy);
     if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
     this.knobEl.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
@@ -249,9 +282,12 @@ export class TouchControlsOverlay {
 
   public dispose(): void {
     window.removeEventListener('resize', this.onResize);
+    window.removeEventListener('orientationchange', this.onOrientationResize);
+    window.visualViewport?.removeEventListener('resize', this.onResize);
     window.removeEventListener('pointermove', this.onMove);
     window.removeEventListener('pointerup', this.onUp);
     window.removeEventListener('pointercancel', this.onUp);
+    window.removeEventListener('blur', this.onWindowBlur);
     this.root.remove();
   }
 }

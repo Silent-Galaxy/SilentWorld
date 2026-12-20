@@ -3,15 +3,20 @@ import {
   DEFAULT_KEYBINDS,
   DEFAULT_TOUCH_LAYOUT,
   GRAPHICS_PRESET_PATCHES,
+  isMobileDevice,
   type GameSettings,
   type GraphicsPreset,
   type KeyActionId,
+  type TargetFps,
   type TouchControlId
 } from './GameSettingsDefaults.ts';
 import { clamp } from './MathUtils.ts';
 import { readStorageJson, removeStorageKey, writeStorageJson } from './StorageHelper.ts';
 
-const SETTINGS_STORAGE_KEY = 'silentworld_settings_v4';
+const SETTINGS_STORAGE_KEY = 'silentworld_settings_v6';
+const PREV_SETTINGS_KEY = 'silentworld_settings_v5';
+const LEGACY_SETTINGS_KEY = 'silentworld_settings_v4';
+const VALID_FPS = new Set<TargetFps>([0, 30, 45, 60]);
 
 export function sanitizeSettings(raw: Partial<GameSettings> | null): GameSettings {
   const def = createDefaultGameSettings();
@@ -46,6 +51,7 @@ export function sanitizeSettings(raw: Partial<GameSettings> | null): GameSetting
     sharpenStrength: clamp(Number(raw.sharpenStrength ?? def.sharpenStrength), 0, 1),
     adaptiveRes: typeof raw.adaptiveRes === 'boolean' ? raw.adaptiveRes : def.adaptiveRes,
     fpsGuard: typeof raw.fpsGuard === 'boolean' ? raw.fpsGuard : def.fpsGuard,
+    targetFps: VALID_FPS.has(raw.targetFps as TargetFps) ? (raw.targetFps as TargetFps) : def.targetFps,
     brightness: clamp(Number(raw.brightness ?? def.brightness), 0.65, 1.65),
     nightBrightness: clamp(Number(raw.nightBrightness ?? def.nightBrightness), 0.8, 1.6),
     fov: clamp(Math.round(Number(raw.fov ?? def.fov)), 56, 96),
@@ -65,7 +71,29 @@ export function sanitizeSettings(raw: Partial<GameSettings> | null): GameSetting
 
 export function loadGameSettings(): GameSettings {
   const stored = readStorageJson<Partial<GameSettings> | null>(SETTINGS_STORAGE_KEY, null);
-  return sanitizeSettings(stored);
+  if (stored) return sanitizeSettings(stored);
+  const legacy = readStorageJson<Partial<GameSettings> | null>(PREV_SETTINGS_KEY, null)
+    ?? readStorageJson<Partial<GameSettings> | null>(LEGACY_SETTINGS_KEY, null);
+  if (!legacy) return createDefaultGameSettings();
+  const migrated = sanitizeSettings(
+    isMobileDevice()
+      ? {
+          ...legacy,
+          graphicsPreset: undefined,
+          dprScale: undefined,
+          shadowQuality: undefined,
+          viewDistance: undefined,
+          chunkRadius: undefined,
+          bloomEnabled: undefined,
+          fsrSharpen: undefined,
+          adaptiveRes: undefined,
+          fpsGuard: undefined,
+          targetFps: undefined
+        }
+      : legacy
+  );
+  saveGameSettings(migrated);
+  return migrated;
 }
 
 export function saveGameSettings(settings: GameSettings): void {
@@ -81,9 +109,13 @@ export function applyPresetToSettings(
   current: GameSettings,
   preset: Exclude<GraphicsPreset, 'custom'>
 ): GameSettings {
+  const targetFps: TargetFps = isMobileDevice()
+    ? preset === 'low' ? 30 : preset === 'medium' ? 45 : 60
+    : current.targetFps;
   return {
     ...current,
     graphicsPreset: preset,
-    ...GRAPHICS_PRESET_PATCHES[preset]
+    ...GRAPHICS_PRESET_PATCHES[preset],
+    targetFps
   };
 }

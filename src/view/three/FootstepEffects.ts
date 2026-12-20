@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isMobileDevice } from '../../core/GameSettingsDefaults.ts';
 import type { SurfaceType } from '../../model/world/WorldConfig.ts';
 import type { WorldSnapshot } from '../../model/world/WorldModel.ts';
 import { applyWorldCurvature } from './WorldCurveShader.ts';
@@ -51,7 +52,7 @@ export class FootstepEffects {
     this.mat = applyWorldCurvature(new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0.02 }));
     this.mesh = new THREE.InstancedMesh(this.geo, this.mat, MAX_PUFFS);
     this.mesh.frustumCulled = false;
-    this.mesh.receiveShadow = true;
+    this.mesh.receiveShadow = !isMobileDevice();
 
     this.scl.set(0, 0, 0);
     this.mat4.compose(this.pos, this.quat, this.scl);

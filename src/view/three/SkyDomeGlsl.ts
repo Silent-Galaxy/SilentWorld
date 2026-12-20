@@ -97,15 +97,21 @@ void main() {
       col += vec3(0.72, 0.84, 1.0) * moonHalo;
     }
 
-    float cNebula = texture2D(uCloudTex, dir.xz * 0.36 + dir.xy * 0.18).a;
-    float band = exp(-pow((dir.x * 0.55 + dir.y * 0.45 - dir.z * 0.65) * 3.1, 2.0));
-    float skyFade = smoothstep(-0.02, 0.32, elev);
-    col += vec3(0.18, 0.28, 0.55) * cNebula * band * 0.25 * uStarIntensity * skyFade;
+    if (uSimpleClouds < 0.5) {
+      float cNebula = texture2D(uCloudTex, dir.xz * 0.36 + dir.xy * 0.18).a;
+      float band = exp(-pow((dir.x * 0.55 + dir.y * 0.45 - dir.z * 0.65) * 3.1, 2.0));
+      float skyFade = smoothstep(-0.02, 0.32, elev);
+      col += vec3(0.18, 0.28, 0.55) * cNebula * band * 0.25 * uStarIntensity * skyFade;
+    }
 
     if (elev > -0.02) {
-      float s1Seed, s2Seed;
+      float s1Seed;
       float s1 = starField(dir, 92.0, 0.976, uTime, s1Seed);
-      float s2 = starField(dir + vec3(0.37, 0.19, 0.53), 175.0, 0.962, uTime, s2Seed);
+      float s2 = 0.0;
+      if (uSimpleClouds < 0.5) {
+        float s2Seed;
+        s2 = starField(dir + vec3(0.37, 0.19, 0.53), 175.0, 0.962, uTime, s2Seed);
+      }
       vec3 tint1 = mix(vec3(1.0, 0.88, 0.72), vec3(0.78, 0.88, 1.0), fract(s1Seed * 31.7));
       col += (tint1 * s1 * 1.45 + vec3(0.88, 0.93, 1.0) * s2 * 0.7) * uStarIntensity * smoothstep(-0.01, 0.24, elev);
     }
@@ -119,10 +125,12 @@ void main() {
     vec2 detailUv = cumUv * 2.05 + vec2(uTime * 0.0014, -uTime * 0.0008);
     vec2 cirrusUv = uvBase * vec2(0.28, 0.15) + vec2(uTime * 0.0011, uTime * 0.0004);
 
-    float cCirrus = texture2D(uCloudTex, cirrusUv).b;
-    float cirrusMask = smoothstep(0.42, 0.85, cCirrus);
-    vec3 cirrusCol = mix(uCloudColor, uSunColor, 0.22 + 0.35 * uSunsetGlow);
-    col = mix(col, cirrusCol, cirrusMask * 0.26 * horizonFade);
+    if (uSimpleClouds < 0.5) {
+      float cCirrus = texture2D(uCloudTex, cirrusUv).b;
+      float cirrusMask = smoothstep(0.42, 0.85, cCirrus);
+      vec3 cirrusCol = mix(uCloudColor, uSunColor, 0.22 + 0.35 * uSunsetGlow);
+      col = mix(col, cirrusCol, cirrusMask * 0.26 * horizonFade);
+    }
 
     vec4 cMain = texture2D(uCloudTex, cumUv);
     float threshold = 0.9 - uCloudCover * 0.72;

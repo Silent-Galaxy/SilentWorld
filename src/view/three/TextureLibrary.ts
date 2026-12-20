@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isMobileDevice } from '../../core/GameSettingsDefaults.ts';
 import { makeFallbackCanvas } from './FallbackTextures.ts';
 import { buildMarshAlgaeCanvas, buildWaterFoamCanvas } from './WaterProceduralTextures.ts';
 import {
@@ -75,7 +76,7 @@ function createArrayTexture(data: Uint8Array, srgb: boolean, anisotropy: number,
 }
 
 export function createTexturePack(maxAnisotropy = 4): TexturePack {
-  const aniso = Math.min(4, Math.max(1, maxAnisotropy));
+  const aniso = isMobileDevice() ? 1 : Math.min(4, Math.max(1, maxAnisotropy));
   const loader = new THREE.ImageLoader();
   const pool: THREE.Texture[] = [];
   const tracker = new AsyncLoadTracker();
