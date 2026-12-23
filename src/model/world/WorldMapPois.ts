@@ -1,4 +1,5 @@
 import { ALPINE_MARSH, ALPINE_PEAK } from './AlpineBaseField.ts';
+import { CITY_MARSH_LAGOON } from './WaterwayLayout.ts';
 import { sampleTerrainHeight } from './TerrainSampler.ts';
 import { SURFACE_ZONES } from './data/SurfaceZones.ts';
 
@@ -30,7 +31,19 @@ const ZONE_POI_COLORS: Record<string, { category: WorldMapPoi['category']; color
 
 let cachedPois: readonly WorldMapPoi[] | null = null;
 
-export function getWorldMapPois(): readonly WorldMapPoi[] {
+export function getWorldMapPois(blankPlanet = false, spawnX = 0, spawnZ = 0): readonly WorldMapPoi[] {
+  if (blankPlanet) {
+    return [{
+      id: 'planet_spawn',
+      x: spawnX,
+      y: sampleTerrainHeight(spawnX, spawnZ),
+      z: spawnZ,
+      labelFa: 'نقطه شروع سیاره (Spawn)',
+      labelEn: 'Planet Spawn Point',
+      category: 'landmark',
+      color: '#10b981'
+    }];
+  }
   if (cachedPois) return cachedPois;
   const list: WorldMapPoi[] = [];
   for (const z of SURFACE_ZONES) {
@@ -67,6 +80,16 @@ export function getWorldMapPois(): readonly WorldMapPoi[] {
       labelEn: 'Alpine Waterfalls & Marsh',
       category: 'nature',
       color: '#2dd4bf'
+    },
+    {
+      id: 'city_marsh_lagoon',
+      x: -36,
+      y: CITY_MARSH_LAGOON.waterY + 0.45,
+      z: -42,
+      labelFa: 'دریاچه و آبراه شهری (کنار میدان)',
+      labelEn: 'Plaza Waterfront Lake',
+      category: 'nature',
+      color: '#0ea5e9'
     }
   );
   cachedPois = list;

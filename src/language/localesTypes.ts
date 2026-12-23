@@ -36,6 +36,10 @@ export interface LocaleDict {
   readonly mapResetView: string;
   readonly mapGoClose: string;
   readonly mapLineOn: string;
+  readonly mapTeleportBtn: string;
+  readonly mapTeleportToast: string;
+  readonly mapElevLabel: string;
+  readonly mapDepthLabel: string;
   readonly mapLineOff: string;
   readonly mapFlyBtn: string;
   readonly mapFlyActive: string;
@@ -74,6 +78,7 @@ export interface LocaleDict {
   readonly viewDistance: string;
   readonly chunkRadius: string;
   readonly bloomEnabled: string;
+  readonly waterReflection: string;
   readonly fsrSharpen: string;
   readonly sharpenStrength: string;
   readonly adaptiveRes: string;

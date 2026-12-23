@@ -5,6 +5,7 @@ import { ROAD_SEGMENTS } from '../data/SurfaceZones.ts';
 import { WARDROBE_SITE, WARDROBE_WALLS } from '../data/WardrobeConfig.ts';
 import { pushOutZooObstacles } from '../data/ZooNavigation.ts';
 import { distanceToSegment2D, sampleTerrainHeight } from '../TerrainSampler.ts';
+import { sampleWaterwayBridgeDeck } from '../WaterwayLayout.ts';
 import type { HorseNpcTarget, NpcWalkerAgent } from './NpcWalkerRoster.ts';
 import type { TrafficCarAgent } from './TrafficCarModel.ts';
 
@@ -21,7 +22,7 @@ export function isOnRoadway(x: number, z: number): boolean {
 
 export function updateNpcTerrainY(w: NpcWalkerAgent, force = false): void {
   if (!force && Math.abs(w.x - w.lastHeightX) + Math.abs(w.z - w.lastHeightZ) < 0.05) return;
-  w.y = sampleTerrainHeight(w.x, w.z);
+  w.y = sampleWaterwayBridgeDeck(w.x, w.z, sampleTerrainHeight(w.x, w.z), w.y);
   w.lastHeightX = w.x;
   w.lastHeightZ = w.z;
 }

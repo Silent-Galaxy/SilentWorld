@@ -47,63 +47,67 @@ export function createZooAquariumBubbles(): WaterBubblesSystem {
       });
     }
   }
-  for (let k = 0; k < (mobile ? 4 : 8); k++) {
+  const frogCount = mobile ? 6 : 12;
+  for (let k = 0; k < frogCount; k++) {
+    const fx = ZOO_FROG_PALUDARIUM.minX + 0.65 + (((k * 37) % 13) / 12) * (ZOO_FROG_PALUDARIUM.maxX - ZOO_FROG_PALUDARIUM.minX - 1.3);
+    const fz = ZOO_FROG_PALUDARIUM.minZ + 0.45 + (((k * 53) % 11) / 10) * (ZOO_FROG_PALUDARIUM.shoreMinZ - ZOO_FROG_PALUDARIUM.minZ - 0.85);
     specs.push({
-      x: ZOO_FROG_PALUDARIUM.cx + ((k % 4) - 1.5) * 1.6,
-      z: 52.6 + (k % 2) * 1.4,
-      baseY: 0.45,
-      topY: ZOO_FROG_PALUDARIUM.waterY,
-      speed: 0.24 + (k % 3) * 0.06,
-      scale: 0.72 + (k % 3) * 0.18,
-      phase: (k * 0.17) % 1,
-      wobble: 0.03,
-      hasRing: true
+      x: fx,
+      z: fz,
+      baseY: 0.43,
+      topY: ZOO_FROG_PALUDARIUM.waterY - 0.04,
+      speed: 0.3 + (k % 4) * 0.06,
+      scale: 0.24 + (k % 4) * 0.05,
+      phase: (k * 0.13) % 1,
+      wobble: 0.025,
+      hasRing: false
     });
   }
-  return new WaterBubblesSystem(specs, 0xe8fbff, mobile ? 55 : 75, true);
+  return new WaterBubblesSystem(specs, 0xe8fbff, mobile ? 26 : 38, false);
 }
 
 export function createAlpineMarshBubbles(): WaterBubblesSystem {
   const mobile = isMobileDevice();
-  const count = mobile ? 14 : 26;
+  const count = mobile ? 8 : 14;
   const specs: BubbleSpec[] = [];
   for (let i = 0; i < count; i++) {
     const ang = i * 2.39996;
     const lobe = sampleAlpineMarshLobeRadius(ang);
-    const rad = lobe * (0.22 + ((i * 37) % 60) * 0.01);
+    const rad = lobe * (0.2 + ((i * 37) % 58) * 0.01);
     specs.push({
       x: ALPINE_MARSH.x + Math.cos(ang) * rad,
       z: ALPINE_MARSH.z + Math.sin(ang) * rad,
-      baseY: ALPINE_MARSH.waterY - 1.05,
-      topY: ALPINE_MARSH.waterY,
-      speed: 0.16 + (i % 4) * 0.035,
-      scale: 1.05 + (i % 4) * 0.26,
+      baseY: ALPINE_MARSH.waterY - 3.4,
+      topY: ALPINE_MARSH.waterY - 0.08,
+      speed: 0.18 + (i % 4) * 0.04,
+      scale: 0.28 + (i % 4) * 0.06,
       phase: (i * 0.19) % 1,
-      wobble: 0.05,
-      hasRing: true
+      wobble: 0.04,
+      hasRing: false
     });
   }
-  return new WaterBubblesSystem(specs, 0xa8bf7a, mobile ? 75 : 105, true);
+  return new WaterBubblesSystem(specs, 0xa8bf7a, mobile ? 20 : 30, false);
 }
 
 export function createOasisLakeBubbles(): WaterBubblesSystem {
   const mobile = isMobileDevice();
-  const count = mobile ? 16 : 28;
+  const count = mobile ? 10 : 18;
   const specs: BubbleSpec[] = [];
   for (let i = 0; i < count; i++) {
     const ang = i * 2.39996 + 0.5;
-    const rad = 10 + ((i * 29) % 32);
+    const rad = 6 + ((i * 29) % 30);
+    const depthY = rad < 20 ? -6.2 : rad < 32 ? -3.8 : -1.6;
     specs.push({
       x: -340 + Math.cos(ang) * rad,
       z: -110 + Math.sin(ang) * rad,
-      baseY: -1.35,
-      topY: -0.35,
-      speed: 0.22 + (i % 5) * 0.04,
-      scale: 0.8 + (i % 4) * 0.2,
+      baseY: depthY,
+      topY: -0.45,
+      speed: 0.22 + (i % 5) * 0.045,
+      scale: 0.26 + (i % 4) * 0.06,
       phase: (i * 0.13) % 1,
-      wobble: 0.07,
-      hasRing: true
+      wobble: 0.06,
+      hasRing: false
     });
   }
-  return new WaterBubblesSystem(specs, 0xcff6ff, mobile ? 80 : 115, true);
+  return new WaterBubblesSystem(specs, 0xcff6ff, mobile ? 22 : 34, false);
 }

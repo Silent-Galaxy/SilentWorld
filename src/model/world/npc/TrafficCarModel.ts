@@ -1,5 +1,6 @@
 import type { CarPresetId } from '../../entities/vehicle/VehicleTypes.ts';
 import { sampleTerrainHeight } from '../TerrainSampler.ts';
+import { sampleWaterwayBridgeDeck } from '../WaterwayLayout.ts';
 import {
   normAngle,
   sampleLoopLookAhead,
@@ -146,8 +147,10 @@ function tickSingleCar(
     c.x += Math.sin(c.yaw) * c.speed * dt;
     c.z += Math.cos(c.yaw) * c.speed * dt;
     c.wheelRot += (c.speed * dt) / 0.34;
-    const hF = sampleTerrainHeight(c.x + fx * 1.4, c.z + fz * 1.4);
-    const hB = sampleTerrainHeight(c.x - fx * 1.4, c.z - fz * 1.4);
+    const fxX = c.x + fx * 1.4; const fxZ = c.z + fz * 1.4;
+    const bxX = c.x - fx * 1.4; const bxZ = c.z - fz * 1.4;
+    const hF = sampleWaterwayBridgeDeck(fxX, fxZ, sampleTerrainHeight(fxX, fxZ));
+    const hB = sampleWaterwayBridgeDeck(bxX, bxZ, sampleTerrainHeight(bxX, bxZ));
     c.y = (hF + hB) * 0.5 + 0.58;
     c.pitch = -Math.atan2(hF - hB, 2.8);
   }

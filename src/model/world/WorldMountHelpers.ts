@@ -7,6 +7,9 @@ import type { VehicleModel } from '../entities/vehicle/VehicleModel.ts';
 import type { MountLabel } from './WorldTypes.ts';
 import { sampleWorldGroundHeight } from './data/MilitaryBaseLayout.ts';
 import type { WorldCameraRig } from './WorldCameraRig.ts';
+import { clamp } from '../../core/MathUtils.ts';
+import { sampleWaterAt } from './WaterZones.ts';
+import { WORLD_CONFIG } from './WorldConfig.ts';
 
 export type NearbyMountResult =
   | { readonly kind: 'heli'; readonly label: MountLabel }
@@ -165,4 +168,34 @@ export function togglePlayerMount(
     state.activeCarId = hit.car.id;
     cameraRig.onEnterMount(-0.2);
   }
+}
+
+export function teleportExplorerOp(
+  state: MountStateRefs,
+  heli: HelicopterModel,
+  horses: readonly HorseModel[],
+  explorer: ExplorerModel,
+  cameraRig: WorldCameraRig,
+  x: number,
+  z: number
+): { readonly x: number; readonly z: number } {
+  if (state.activeCarId || state.inHeli || state.activeHorseId) {
+    state.activeCarId = null;
+    if (state.inHeli) { state.inHeli = false; heli.occupied = false; }
+    if (state.activeHorseId) {
+      const h = horses.find((item) => item.id === state.activeHorseId);
+      if (h) h.occupied = false;
+      state.activeHorseId = null;
+    }
+    cameraRig.onExitMount();
+  }
+  const lim = WORLD_CONFIG.worldHalfSize - 12;
+  const tx = clamp(x, -lim, lim);
+  const tz = clamp(z, -lim, lim);
+  const gy = sampleWorldGroundHeight(tx, tz);
+  const water = sampleWaterAt(tx, tz, gy);
+  const surfaceBase = water.kind !== 'none' && water.surfaceY - gy > 1.0 ? Math.max(gy, water.surfaceY - 0.8) : gy + 0.08;
+  const ty = explorer.state.flying ? Math.max(surfaceBase + 6, water.surfaceY + 6) : surfaceBase;
+  explorer.setPosition(tx, ty, tz, 0, 0, explorer.state.facingYaw);
+  return { x: tx, z: tz };
 }

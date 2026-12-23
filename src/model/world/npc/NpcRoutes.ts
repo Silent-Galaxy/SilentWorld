@@ -40,7 +40,9 @@ export const WALK_PLAZA_LOOP = buildRoundaboutLoop(19.0, 14);
 export const JOG_PLAZA_RING = buildRoundaboutLoop(22.2, 16);
 export const JOG_AVENUE: readonly Pt[] = [[-9.2, 42], [-9.2, 115], [9.2, 115], [9.2, 42]];
 export const WALK_SIDEWALK_NE: readonly Pt[] = [[10.2, 44], [10.2, 114], [114, 114], [114, 10.2], [44, 10.2]];
-export const WALK_SIDEWALK_SW: readonly Pt[] = [[-10.2, -44], [-10.2, -114], [-114, -114], [-114, -10.2], [-44, -10.2]];
+export const WALK_SIDEWALK_SW: readonly Pt[] = [
+  [-10.2, -44], [-10.2, -114], [-51, -114], [-54, -121.2], [-82, -121.2], [-85, -114], [-114, -114], [-114, -10.2], [-44, -10.2]
+];
 export const WALK_CROSS_NORTH: readonly Pt[] = [[-11.5, -52], [11.5, -52], [11.5, -86], [-11.5, -86]];
 export const WALK_CROSS_SOUTH: readonly Pt[] = [[-11.5, 58], [11.5, 58], [11.5, 92], [-11.5, 92]];
 export const WALK_PLAZA_STROLL: readonly Pt[] = [

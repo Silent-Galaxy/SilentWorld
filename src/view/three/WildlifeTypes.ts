@@ -2,6 +2,9 @@ import * as THREE from 'three';
 export { clamp } from '../../core/MathUtils.ts';
 import type { createAnimal } from 'procedural-animals';
 import type { PerchNode } from './WildlifePerches.ts';
+import { sampleWaterAt } from '../../model/world/WaterZones.ts';
+import { pushExternalWaterSplash } from './WaterRippleSimulator.ts';
+import { computeWaterEscapeTarget } from './WildlifePerches.ts';
 
 export type AnimalKind = Parameters<typeof createAnimal>[0];
 export type ProceduralAnimal = Awaited<ReturnType<typeof createAnimal>>;
@@ -94,9 +97,21 @@ export interface ManagedAnimal {
 export const STABLE_TROUGH_POS = new THREE.Vector3(47.86, 0.05, 21.05);
 export const STABLE_HAY_POS = new THREE.Vector3(49.56, 0.05, 19.95);
 
-export function tickCustomRoamAnimal(c: ManagedAnimal, dt: number): void {
+export function tickCustomRoamAnimal(c: ManagedAnimal, dt: number, isBlank = false): void {
   const a = c.animal;
   if (!a) return;
+  if (c.role !== 'bird' && c.role !== 'amphibian' && c.role !== 'swimmer') {
+    const w = sampleWaterAt(a.position.x, a.position.z);
+    if (w.kind !== 'none' && w.depth > 0.14) {
+      c.actionLockTimer = 0;
+      if (isBlank) c.target.set(c.homeX, c.target.y, c.homeZ);
+      else computeWaterEscapeTarget(a.position.x, a.position.z, c.target);
+      a.moveTo(c.target, { speed: (a.gears.walk ?? 1.8) * 1.25 });
+      pushExternalWaterSplash(a.position.x, a.position.z, -0.2);
+      a.update(dt);
+      return;
+    }
+  }
   if (c.actionLockTimer > 0) {
     c.actionLockTimer -= dt;
     a.update(dt);

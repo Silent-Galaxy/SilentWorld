@@ -13,9 +13,9 @@ import {
 import { clamp } from './MathUtils.ts';
 import { readStorageJson, removeStorageKey, writeStorageJson } from './StorageHelper.ts';
 
-const SETTINGS_STORAGE_KEY = 'silentworld_settings_v6';
-const PREV_SETTINGS_KEY = 'silentworld_settings_v5';
-const LEGACY_SETTINGS_KEY = 'silentworld_settings_v4';
+const SETTINGS_STORAGE_KEY = 'silentworld_settings_v7';
+const PREV_SETTINGS_KEY = 'silentworld_settings_v6';
+const LEGACY_SETTINGS_KEY = 'silentworld_settings_v5';
 const VALID_FPS = new Set<TargetFps>([0, 30, 45, 60]);
 
 export function sanitizeSettings(raw: Partial<GameSettings> | null): GameSettings {
@@ -47,6 +47,7 @@ export function sanitizeSettings(raw: Partial<GameSettings> | null): GameSetting
     viewDistance: clamp(Number(raw.viewDistance ?? def.viewDistance), 260, 740),
     chunkRadius: clamp(Math.round(Number(raw.chunkRadius ?? def.chunkRadius)), 1, 3),
     bloomEnabled: typeof raw.bloomEnabled === 'boolean' ? raw.bloomEnabled : def.bloomEnabled,
+    waterReflection: typeof raw.waterReflection === 'boolean' ? raw.waterReflection : def.waterReflection,
     fsrSharpen: typeof raw.fsrSharpen === 'boolean' ? raw.fsrSharpen : def.fsrSharpen,
     sharpenStrength: clamp(Number(raw.sharpenStrength ?? def.sharpenStrength), 0, 1),
     adaptiveRes: typeof raw.adaptiveRes === 'boolean' ? raw.adaptiveRes : def.adaptiveRes,

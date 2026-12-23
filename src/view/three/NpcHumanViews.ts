@@ -150,7 +150,10 @@ export class NpcHumanViews {
     group.rotation.order = 'YXZ';
     this.group.add(group);
     const entry: NpcHumanEntry = { group, rig: null, glb: null, meshes: [], loading: false, shadowOn: false, accumDt: (npc.id.length % 4) * 0.011, headYaw: 0, waveW: 0, chatW: 0, watchW: 0, petW: 0, feedW: 0, sweepW: 0, carryBroomW: 0 };
-    const cfg = NPC_SKINS[npc.id] ?? { key: 'npc_casual', height: 1.76 };
+    const sk = npc.skinKey as SkinKey | undefined;
+    const isFemale = sk === 'npc_woman_casual' || sk === 'npc_woman_dress';
+    const validSk: SkinKey = sk === 'explorer' || sk === 'npc_casual' || sk === 'npc_hoodie' || sk === 'npc_worker' || sk === 'npc_man' || isFemale ? sk : 'npc_casual';
+    const cfg = NPC_SKINS[npc.id] ?? { key: validSk, height: isFemale ? 1.68 : 1.76 };
     this.loadSkinForEntry(entry, npc, cfg.key, cfg.height);
     return entry;
   }

@@ -4,7 +4,9 @@ import { LanguageManager } from '../language/LanguageManager.ts';
 import { WorldModel } from '../model/world/WorldModel.ts';
 import { ExplorerAudio } from '../view/audio/ExplorerAudio.ts';
 import { VehicleAudio } from '../view/audio/VehicleAudio.ts';
+import { sampleWaterAt } from '../model/world/WaterZones.ts';
 import { SceneManager } from '../view/three/SceneManager.ts';
+import type { SpaceMarkerProjection } from '../view/three/SpaceSystemVisuals.ts';
 import { LoadingOverlay } from '../view/ui/LoadingOverlay.ts';
 import { WorldHud } from '../view/ui/WorldHud.ts';
 import { MobileFullscreenController } from '../view/ui/MobileFullscreenHelper.ts';
@@ -37,10 +39,15 @@ export class GameController {
   private fpsFrames = 0;
   private fpsTimerMs = 0;
   private currentFps = 60;
+  private readonly studioMode: boolean;
+  private readonly creatorHitPos = { x: 0, y: 0, z: 0 };
+  private creatorHoverValid = false;
+  private readonly spaceMarkersScratch: SpaceMarkerProjection[] = [];
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement, options?: { studioMode?: boolean }) {
+    this.studioMode = Boolean(options?.studioMode);
     this.langMgr = new LanguageManager();
-    this.world = new WorldModel();
+    this.world = new WorldModel(this.studioMode);
     this.sceneMgr = new SceneManager(container, this.world);
     this.hud = new WorldHud(container, {
       onOpenHandling: () => this.panels.toggleHandling(),
@@ -50,6 +57,7 @@ export class GameController {
       onToggleCamera: () => this.world.toggleCameraView(),
       onCopyCoords: () => this.copyCurrentCoords(),
       onOpenMap: () => this.panels.toggleMap(),
+      onOpenCreator: () => this.panels.toggleCreator(),
       onToggleFullscreen: () => this.mobileFs.toggleFullscreen()
 
     });
@@ -71,6 +79,49 @@ export class GameController {
       onToggleCamera: () => this.world.toggleCameraView(),
       onToggleSettings: () => this.panels.toggleSettings(),
       onToggleMap: () => this.panels.toggleMap(),
+      onToggleCreator: () => this.panels.toggleCreator(),
+      onCreatorWheel: (deltaY, shiftKey) => {
+        if (shiftKey) this.panels.adjustCreatorBrushRadius(deltaY < 0 ? 4 : -4);
+        else this.world.adjustCreatorZoom(deltaY);
+      },
+      onToggleSpaceView: () => this.panels.toggleSpaceOrbit(),
+      onAdjustBrushRadius: (d) => this.panels.adjustCreatorBrushRadius(d),
+      onCreatorPointerDown: (cx, cy, btn) => {
+        if (btn !== 0) return;
+        if (this.world.isSpaceView()) {
+          const hitPlanetId = this.sceneMgr.pickOrbitalPlanet(cx, cy);
+          if (hitPlanetId) {
+            if (hitPlanetId === this.world.getFocusedSpacePlanetId()) {
+              this.world.switchPlanet(hitPlanetId);
+              this.panels.syncCreatorUi();
+              this.hud.showCopiedToast(this.langMgr.lang === 'fa' ? 'فرود روی سیاره ✓' : 'Landed on planet ✓');
+            } else {
+              this.world.focusPlanetInSpace(hitPlanetId);
+              this.panels.syncCreatorUi();
+            }
+            return;
+          }
+        }
+        if (this.sceneMgr.pickCreatorTerrain(cx, cy, this.creatorHitPos)) {
+          this.creatorHoverValid = true;
+          const wasCopy = this.panels.getCreatorBrushRadius();
+          if (this.panels.beginCreatorStroke(this.creatorHitPos.x, this.creatorHitPos.y, this.creatorHitPos.z)) {
+            this.sceneMgr.flushBuildQueue(16);
+          }
+          void wasCopy;
+        }
+      },
+      onCreatorPointerMove: (cx, cy) => {
+        this.creatorHoverValid = this.sceneMgr.pickCreatorTerrain(cx, cy, this.creatorHitPos);
+        if (this.creatorHoverValid && this.panels.isCreatorStroking()) {
+          this.panels.moveCreatorStroke(this.creatorHitPos.x, this.creatorHitPos.z);
+          this.sceneMgr.flushBuildQueue(12);
+        }
+      },
+      onCreatorPointerUp: () => {
+        this.panels.endCreatorStroke();
+        this.sceneMgr.flushBuildQueue(16);
+      },
 
       onLookDelta: (dy, dp) => this.world.applyLookDelta(dy, dp),
       onUserGesture: () => {
@@ -107,6 +158,7 @@ export class GameController {
     this.loadingOverlay.dismiss();
     this.lastTimeMs = performance.now();
     this.fpsTimerMs = this.lastTimeMs;
+    if (this.studioMode) this.panels.toggleCreator(true);
     if (!document.hidden) this.rafId = requestAnimationFrame(this.loop);
   }
 
@@ -145,8 +197,34 @@ export class GameController {
       this.world.tick(currentInput, FIXED_DT, nextAcc < FIXED_DT);
       this.accumulator = nextAcc;
     }
+    if (this.panels.tickCreatorHold(frameDt, this.creatorHitPos.x, this.creatorHitPos.z, this.creatorHoverValid)) {
+      this.sceneMgr.flushBuildQueue(12);
+    }
     const snap = this.world.getSnapshot();
+    const brushShowing = this.panels.isCreatorBrushActive() && this.creatorHoverValid && !this.world.isSpaceView();
+    this.sceneMgr.setStudioGrid(this.panels.isStudioGridActive());
+    this.sceneMgr.setSpacePreview(this.panels.getSpacePreviewPlacement());
+    this.sceneMgr.syncCreatorGizmo(
+      brushShowing,
+      this.creatorHitPos.x,
+      this.creatorHitPos.y,
+      this.creatorHitPos.z,
+      this.panels.getCreatorBrushRadius(),
+      this.panels.getCreatorBrushColor(),
+      snap.camX,
+      snap.camZ
+    );
+    const hoverWaterD = this.creatorHoverValid
+      ? sampleWaterAt(this.creatorHitPos.x, this.creatorHitPos.z, this.creatorHitPos.y).depth
+      : 0;
+    this.panels.updateCreatorCursor(this.creatorHoverValid, this.creatorHitPos.x, this.creatorHitPos.y, this.creatorHitPos.z, hoverWaterD);
     this.sceneMgr.render(snap, frameDt);
+    if (snap.spaceView && this.panels.isCreatorOpen()) {
+      this.sceneMgr.projectSpaceMarkers(snap.allPlanets, snap.activePlanetId, snap.focusedSpacePlanetId, snap.defaultStudioPlanetId, snap.camX, snap.camY, snap.camZ, this.spaceMarkersScratch);
+      this.panels.updateSpaceMarkers(this.spaceMarkersScratch, snap.focusedSpacePlanetId, true);
+    } else {
+      this.panels.updateSpaceMarkers(this.spaceMarkersScratch, snap.focusedSpacePlanetId, false);
+    }
     this.audio.update(snap);
     this.explorerAudio.update(snap);
     this.fpsFrames++;

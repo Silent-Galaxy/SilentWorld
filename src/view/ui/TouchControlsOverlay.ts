@@ -161,8 +161,12 @@ export class TouchControlsOverlay {
 
   private readonly onResize = (): void => this.editor.applyPositions(this.settings, this.joystickEl, this.btns);
   private readonly onOrientationResize = (): void => {
+    this.stickPointerId = null;
+    this.lookPointerId = null;
+    this.knobEl.style.transform = 'translate(-50%, -50%)';
     this.onResize();
-    window.setTimeout(this.onResize, 140);
+    window.setTimeout(this.onResize, 120);
+    window.setTimeout(this.onResize, 280);
   };
 
   private bindEvents(): void {

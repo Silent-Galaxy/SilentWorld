@@ -16,6 +16,13 @@ export interface InputActions {
   onToggleCamera(): void;
   onToggleMap(): void;
   onToggleSettings(): void;
+  onToggleCreator(): void;
+  onCreatorPointerDown?(clientX: number, clientY: number, button: number): void;
+  onCreatorPointerMove?(clientX: number, clientY: number): void;
+  onCreatorPointerUp?(): void;
+  onCreatorWheel?(deltaY: number, shiftKey: boolean): void;
+  onToggleSpaceView?(): void;
+  onAdjustBrushRadius?(delta: number): void;
   onUserGesture(): void;
   onPointerLockChange(locked: boolean): void;
 }
@@ -27,6 +34,7 @@ export class InputController {
   private skipFirstLockedMove = false;
   private dragging = false;
   private dragMoved = false;
+  private dragButton = -1;
   private lastDragX = 0;
   private lastDragY = 0;
   private crouchToggled = false;
@@ -34,11 +42,23 @@ export class InputController {
   private settings: GameSettings = createDefaultGameSettings();
   private layoutEditing = false;
   private keybindCapture = false;
+  private creatorOpen = false;
+  private creatorBrushActive = false;
   private readonly touch: TouchInputState = { moveForward: 0, moveRight: 0, jump: false, sprint: false, crouch: false, descend: false, pedalForward: 0 };
 
   public applySettings(s: GameSettings): void { this.settings = s; }
   public setLayoutEditing(editing: boolean): void { this.layoutEditing = editing; }
   public setKeybindCapture(capturing: boolean): void { this.keybindCapture = capturing; }
+  public setCreatorMode(open: boolean, brushActive: boolean): void {
+    this.creatorOpen = open;
+    this.creatorBrushActive = open && brushActive;
+    this.crouchToggled = false;
+    this.dragging = false;
+    this.dragButton = -1;
+    if (open && document.pointerLockElement === this.target) {
+      document.exitPointerLock?.();
+    }
+  }
   public setTouchInput(patch: Partial<TouchInputState>): void { Object.assign(this.touch, patch); }
   public pushLookDelta(dx: number, dy: number): void {
     const sens = 0.0028 * this.settings.lookSensitivity;
@@ -51,13 +71,19 @@ export class InputController {
 
     target.addEventListener('click', this.onCanvasClick);
     target.addEventListener('pointerdown', this.onPointerDown);
+    target.addEventListener('contextmenu', this.onContextMenu);
+    window.addEventListener('contextmenu', this.onContextMenu);
+    target.addEventListener('wheel', this.onWheel, { passive: false });
     document.addEventListener('pointerlockchange', this.onLockChange);
     document.addEventListener('pointerlockerror', this.onLockError);
     window.addEventListener('pointerup', this.onPointerUp);
+    window.addEventListener('pointercancel', this.onPointerUp);
     window.addEventListener('mousemove', this.onMouseMove);
+    window.addEventListener('pointermove', this.onTouchPointerMove);
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
+    window.addEventListener('beforeunload', this.onBeforeUnload);
   }
 
   public sample(): ExplorerInput {
@@ -78,7 +104,7 @@ export class InputController {
       pitch: 0,
       sprint: this.isDown(kb.sprint, 'ShiftRight') || this.touch.sprint,
       jump,
-      crouch: this.crouchToggled || this.isDown(kb.crouch, 'ControlLeft', 'ControlRight') || this.touch.crouch
+      crouch: this.crouchToggled || this.isDown(kb.crouch) || this.touch.crouch
     };
   }
 
@@ -86,8 +112,20 @@ export class InputController {
     return codes.some((c) => this.keys.has(c));
   }
 
+  private readonly onContextMenu = (e: MouseEvent): void => {
+    if (this.creatorOpen) e.preventDefault();
+  };
+
+  private readonly onWheel = (e: WheelEvent): void => {
+    if (this.creatorOpen) {
+      e.preventDefault();
+      this.actions.onCreatorWheel?.(e.deltaY, e.shiftKey);
+    }
+  };
+
   private readonly onCanvasClick = (): void => {
     this.actions.onUserGesture();
+    if (this.creatorOpen) return;
     if (this.dragMoved) {
       this.dragMoved = false;
       return;
@@ -110,22 +148,58 @@ export class InputController {
 
   private readonly onLockChange = (): void => {
     const locked = document.pointerLockElement === this.target;
-    if (locked) { this.skipFirstLockedMove = true; this.dragging = false; }
+    const kbLock = (navigator as { keyboard?: { lock?: (k: string[]) => Promise<void>; unlock?: () => void } }).keyboard;
+    if (locked) {
+      this.skipFirstLockedMove = true;
+      this.dragging = false;
+      void kbLock?.lock?.(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyC', 'Space']).catch(() => undefined);
+    } else {
+      kbLock?.unlock?.();
+    }
     this.actions.onPointerLockChange(locked);
   };
   private readonly onLockError = (): void => this.actions.onPointerLockChange(false);
 
   private readonly onPointerDown = (e: PointerEvent): void => {
     this.lastPointerType = e.pointerType || 'mouse';
+    if (this.creatorOpen) {
+      if (e.button === 0 && this.creatorBrushActive) {
+        this.dragButton = 0;
+        this.actions.onCreatorPointerDown?.(e.clientX, e.clientY, e.button);
+        return;
+      }
+      if (e.button === 2 || e.button === 1 || (e.button === 0 && !this.creatorBrushActive)) {
+        this.dragging = true;
+        this.dragButton = e.button;
+        this.dragMoved = false;
+        this.lastDragX = e.clientX;
+        this.lastDragY = e.clientY;
+        return;
+      }
+    }
     if (this.layoutEditing || document.pointerLockElement === this.target || e.button !== 0) return;
     this.dragging = true;
+    this.dragButton = 0;
     this.dragMoved = false;
     this.lastDragX = e.clientX;
     this.lastDragY = e.clientY;
   };
 
-  private readonly onPointerUp = (): void => {
-    this.dragging = false;
+  private readonly onPointerUp = (e: PointerEvent): void => {
+    if (e.button === 2 || e.button === 1 || this.dragButton === e.button) {
+      this.dragging = false;
+    }
+    if (this.creatorBrushActive && (e.button === 0 || this.dragButton === 0)) {
+      this.actions.onCreatorPointerUp?.();
+    }
+    if (this.dragButton === e.button) this.dragButton = -1;
+  };
+
+  private readonly onTouchPointerMove = (e: PointerEvent): void => {
+    if (e.pointerType === 'mouse') return;
+    if (this.creatorOpen && !this.dragging && this.creatorBrushActive && this.dragButton === 0) {
+      this.actions.onCreatorPointerMove?.(e.clientX, e.clientY);
+    }
   };
 
   private readonly onMouseMove = (e: MouseEvent): void => {
@@ -141,6 +215,10 @@ export class InputController {
       this.actions.onLookDelta(-e.movementX * sens, -e.movementY * sens * inv);
       return;
     }
+    if (this.creatorOpen && !this.dragging) {
+      if (this.creatorBrushActive) this.actions.onCreatorPointerMove?.(e.clientX, e.clientY);
+      return;
+    }
     if (!this.dragging || this.layoutEditing) return;
     const dx = e.clientX - this.lastDragX;
     const dy = e.clientY - this.lastDragY;
@@ -149,25 +227,25 @@ export class InputController {
     if (Math.abs(dx) + Math.abs(dy) > 2) this.dragMoved = true;
     this.actions.onLookDelta(-dx * sens * 1.15, -dy * sens * 1.15 * inv);
   };
-  private readonly onBlur = (): void => {
-    this.keys.clear();
-    this.dragging = false;
-    this.crouchToggled = false;
+  private readonly onBlur = (): void => { this.keys.clear(); this.dragging = false; this.crouchToggled = false; };
+
+  private readonly onBeforeUnload = (e: BeforeUnloadEvent): void => {
+    if (document.pointerLockElement === this.target) { e.preventDefault(); e.returnValue = ''; }
   };
 
   private readonly onKeyDown = (e: KeyboardEvent): void => {
     this.actions.onUserGesture();
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
-      if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+      if (e.code === 'Space' || e.code.startsWith('Arrow') || (e.ctrlKey && !e.shiftKey && !e.altKey)) e.preventDefault();
       if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
     }
     this.keys.add(e.code);
-    if (e.repeat || this.keybindCapture) return;
+    if (e.repeat || this.keybindCapture || ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey)) return;
     const kb = this.settings.keybinds;
     if (e.code === 'KeyC' && e.shiftKey) this.actions.onInspectEntity();
     else if (e.code === 'KeyC' && e.altKey) this.actions.onCopyCoords();
-    else if (e.code === kb.crouch) this.crouchToggled = !this.crouchToggled;
+    else if (e.code === kb.crouch && !this.creatorOpen) this.crouchToggled = !this.crouchToggled;
     else if (e.code === kb.jump || e.code === kb.sprint || e.code === 'ShiftRight') this.crouchToggled = false;
     else if (e.code === kb.fly) this.actions.onToggleFly();
     else if (e.code === kb.timeCycle) this.actions.onCycleTime();
@@ -179,6 +257,10 @@ export class InputController {
     else if (e.code === kb.spawner) this.actions.onToggleSpawner();
     else if (e.code === kb.camera) this.actions.onToggleCamera();
     else if (e.code === 'KeyM') this.actions.onToggleMap();
+    else if (e.code === 'KeyB') this.actions.onToggleCreator();
+    else if (e.code === 'KeyG' && this.creatorOpen) this.actions.onToggleSpaceView?.();
+    else if (e.code === 'BracketLeft' && this.creatorOpen) this.actions.onAdjustBrushRadius?.(-4);
+    else if (e.code === 'BracketRight' && this.creatorOpen) this.actions.onAdjustBrushRadius?.(4);
     else if (e.code === 'KeyO' || e.code === 'F10' || (e.code === 'Escape' && !document.pointerLockElement)) this.actions.onToggleSettings();
   };
 
@@ -190,9 +272,15 @@ export class InputController {
     document.removeEventListener('pointerlockchange', this.onLockChange);
     document.removeEventListener('pointerlockerror', this.onLockError);
     window.removeEventListener('pointerup', this.onPointerUp);
+    window.removeEventListener('pointercancel', this.onPointerUp);
     window.removeEventListener('mousemove', this.onMouseMove);
+    window.removeEventListener('pointermove', this.onTouchPointerMove);
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);
+    window.removeEventListener('beforeunload', this.onBeforeUnload);
+    this.target.removeEventListener('contextmenu', this.onContextMenu);
+    window.removeEventListener('contextmenu', this.onContextMenu);
+    this.target.removeEventListener('wheel', this.onWheel);
   }
 }

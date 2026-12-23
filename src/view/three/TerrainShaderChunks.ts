@@ -1,6 +1,8 @@
 export const TERRAIN_DETAIL_UNIFORMS = {
   uTerrainDetailDist: { value: 48.0 },
-  uTerrainFastMode: { value: 0.0 }
+  uTerrainFastMode: { value: 0.0 },
+  uEarthDetailsMask: { value: 1.0 },
+  uStudioGrid: { value: 0.0 }
 };
 
 export function buildTerrainHeaderGlsl(roadCount: number): string {
@@ -11,6 +13,8 @@ export function buildTerrainHeaderGlsl(roadCount: number): string {
       uniform sampler2D uArmAsphalt;
       uniform float uTerrainDetailDist;
       uniform float uTerrainFastMode;
+      uniform float uEarthDetailsMask;
+      uniform float uStudioGrid;
       varying vec4 vSurfWeights;
       varying vec3 vTerrainWorld;
       varying float vTerrainCamDist;
@@ -40,7 +44,7 @@ export function buildTerrainHeaderGlsl(roadCount: number): string {
         out float lineMask,
         out float wearMask
       ) {
-        if (abs(p.x) > 654.0 || abs(p.y) > 654.0) {
+        if (uEarthDetailsMask < 0.5 || abs(p.x) > 654.0 || abs(p.y) > 654.0) {
           asphaltMask = 0.0; curbMask = 0.0; lineMask = 0.0; wearMask = 0.0;
           return;
         }
@@ -76,8 +80,11 @@ export function buildTerrainHeaderGlsl(roadCount: number): string {
           }
         }
 
-        asphaltMask = (1.0 - smoothstep(-0.14, 0.14, minSigned)) * outsidePlaza;
-        curbMask = smoothstep(-0.08, 0.24, minSigned) * (1.0 - smoothstep(2.15, 2.75, minSigned)) * outsidePlaza;
+        float brGap1 = max(smoothstep(11.2, 13.4, abs(p.x + 68.0)), smoothstep(5.8, 8.2, abs(p.y + 125.0)));
+        float brGap2 = max(smoothstep(11.2, 13.4, abs(p.x + 86.0)), smoothstep(6.8, 9.2, abs(p.y + 245.0)));
+        float brCut = clamp(min(brGap1, brGap2), 0.0, 1.0);
+        asphaltMask = (1.0 - smoothstep(-0.14, 0.14, minSigned)) * outsidePlaza * brCut;
+        curbMask = smoothstep(-0.08, 0.24, minSigned) * (1.0 - smoothstep(2.15, 2.75, minSigned)) * outsidePlaza * brCut;
         if (camDist > (uTerrainDetailDist * 3.2)) {
           lineMask = 0.0;
           wearMask = 0.0;
@@ -104,6 +111,8 @@ export function buildTerrainHeaderGlsl(roadCount: number): string {
 
 export const TERRAIN_MAP_FRAGMENT = `#include <map_fragment>
       vec4 tw = max(vSurfWeights, vec4(0.0));
+      float twSum = tw.x + tw.y + tw.z + tw.w;
+      if (twSum > 1.0) tw /= twSum;
       float twConcrete = max(0.0, 1.0 - (tw.x + tw.y + tw.z + tw.w));
       vec2 uvNat = vec2(vTerrainWorld.x, -vTerrainWorld.z) * 0.085;
       vec2 uvNatFar = uvNat * 0.29 + vec2(0.41, 0.73);
@@ -119,17 +128,13 @@ export const TERRAIN_MAP_FRAGMENT = `#include <map_fragment>
       bool fastTer = uTerrainFastMode > 0.5;
       float natMix = 0.0;
       float macroTint = 1.0;
-      if ((tw.x > 0.002 || tw.y > 0.002 || tw.z > 0.002) && (!fastTer || vTerrainCamDist < 38.0)) {
-        natMix = smoothstep(0.24, 0.76, valueNoiseTer(vTerrainWorld.xz * 0.024)) * 0.5;
-        macroTint = 0.86 + 0.28 * valueNoiseTer(vTerrainWorld.xz * 0.015 + vec2(4.2, -2.7));
+      if ((tw.x > 0.002 || tw.y > 0.002 || tw.z > 0.002) && (!fastTer || vTerrainCamDist < 48.0)) {
+        float tintFade = fastTer ? smoothstep(48.0, 28.0, vTerrainCamDist) : 1.0;
+        natMix = smoothstep(0.24, 0.76, valueNoiseTer(vTerrainWorld.xz * 0.024)) * 0.5 * tintFade;
+        macroTint = mix(1.0, 0.86 + 0.28 * valueNoiseTer(vTerrainWorld.xz * 0.015 + vec2(4.2, -2.7)), tintFade);
       }
-
-      vec3 cGrass = vec3(0.0);
-      vec3 cSand = vec3(0.0);
-      vec3 cMud = vec3(0.0);
-      vec3 cCob = vec3(0.0);
-      vec3 cCon = vec3(0.0);
-      bool nearDual = vTerrainCamDist < (fastTer ? 11.0 : uTerrainDetailDist * 1.15);
+      vec3 cGrass = vec3(0.0); vec3 cSand = vec3(0.0); vec3 cMud = vec3(0.0); vec3 cCob = vec3(0.0); vec3 cCon = vec3(0.0);
+      bool nearDual = vTerrainCamDist < (fastTer ? 14.0 : uTerrainDetailDist * 1.15);
       if (tw.x > 0.002) {
         vec3 gA = textureGrad(uDiffArray, vec3(uvNat, 0.0), dNatX, dNatY).rgb;
         vec3 gCol = nearDual ? mix(gA, textureGrad(uDiffArray, vec3(uvNatFar, 0.0), dFarX, dFarY).rgb, natMix) : gA;
@@ -165,30 +170,38 @@ export const TERRAIN_MAP_FRAGMENT = `#include <map_fragment>
         vec3 weatheredPaint = mix(vec3(0.66, 0.65, 0.61), vec3(0.79, 0.78, 0.73), clamp(cAsph.r * 3.5, 0.3, 1.0));
         cRoad = mix(cAsph, weatheredPaint, gRoadLine * 0.72);
       }
-      float lakeWet = (1.0 - smoothstep(-0.42, 0.24, vTerrainWorld.y)) * (1.0 - smoothstep(46.0, 58.0, length(vTerrainWorld.xz - vec2(-340.0, -110.0))));
+      float lakeWet = (1.0 - smoothstep(-0.52, 0.28, vTerrainWorld.y)) * (1.0 - smoothstep(47.0, 58.5, length(vTerrainWorld.xz - vec2(-340.0, -110.0))));
       float marshWet = (1.0 - smoothstep(13.5, 14.35, vTerrainWorld.y)) * (1.0 - smoothstep(50.0, 68.0, length(vTerrainWorld.xz - vec2(-152.0, -660.0))));
-      float gShoreWet = clamp(max(lakeWet, marshWet), 0.0, 1.0);
+      float cityWetBox = (1.0 - smoothstep(38.0, 62.0, length(vTerrainWorld.xz - vec2(-58.0, -71.0))));
+      float cityMarshWet = (1.0 - smoothstep(-0.35, 0.38, vTerrainWorld.y)) * cityWetBox;
+      float gShoreWet = clamp(max(max(lakeWet, marshWet), cityMarshWet), 0.0, 1.0) * uEarthDetailsMask;
       vec3 finalAlbedo = mix(baseAlbedo, cCon, gRoadCurb);
       finalAlbedo = mix(finalAlbedo, finalAlbedo * vec3(0.45, 0.47, 0.49), gShoreWet * 0.80);
+      if (uStudioGrid > 0.5 && vTerrainCamDist < 380.0) {
+        vec2 fw10 = max(vec2(0.002), (abs(dNatX) + abs(dNatY)) * 1.1765);
+        vec2 fw50 = fw10 * 0.2;
+        vec2 g10 = abs(fract(vTerrainWorld.xz * 0.1 - 0.5) - 0.5) / fw10;
+        vec2 g50 = abs(fract(vTerrainWorld.xz * 0.02 - 0.5) - 0.5) / fw50;
+        float line10 = 1.0 - min(min(g10.x, g10.y), 1.0);
+        float line50 = 1.0 - min(min(g50.x, g50.y), 1.0);
+        float fade = smoothstep(380.0, 90.0, vTerrainCamDist);
+        finalAlbedo = mix(finalAlbedo, vec3(0.55, 0.78, 0.92), line10 * 0.16 * fade);
+        finalAlbedo = mix(finalAlbedo, vec3(0.22, 0.74, 0.98), line50 * 0.34 * fade);
+      }
       diffuseColor.rgb *= mix(finalAlbedo, cRoad, gRoadAsph);`;
 
 export const TERRAIN_NORMAL_FRAGMENT = `#include <normal_fragment_maps>
-      if (vTerrainCamDist < (uTerrainFastMode > 0.5 ? min(14.0, uTerrainDetailDist) : uTerrainDetailDist)) {
+      float gNormLim = uTerrainFastMode > 0.5 ? min(16.0, uTerrainDetailDist) : uTerrainDetailDist;
+      if (vTerrainCamDist < gNormLim) {
         vec2 nSum = vec2(0.0);
         if (tw.x > 0.002) {
-          vec2 nA = textureGrad(uNormArray, vec3(uvNat, 0.0), dNatX, dNatY).xy;
-          vec2 nB = textureGrad(uNormArray, vec3(uvNatFar, 0.0), dFarX, dFarY).xy;
-          nSum += mix(nA, nB, natMix) * tw.x;
+          nSum += mix(textureGrad(uNormArray, vec3(uvNat, 0.0), dNatX, dNatY).xy, textureGrad(uNormArray, vec3(uvNatFar, 0.0), dFarX, dFarY).xy, natMix) * tw.x;
         }
         if (tw.y > 0.002) {
-          vec2 nA = textureGrad(uNormArray, vec3(uvNat * 0.74, 2.0), dNatX * 0.74, dNatY * 0.74).xy;
-          vec2 nB = textureGrad(uNormArray, vec3(uvNatFar * 0.74, 2.0), dFarX * 0.74, dFarY * 0.74).xy;
-          nSum += mix(nA, nB, natMix) * tw.y;
+          nSum += mix(textureGrad(uNormArray, vec3(uvNat * 0.74, 2.0), dNatX * 0.74, dNatY * 0.74).xy, textureGrad(uNormArray, vec3(uvNatFar * 0.74, 2.0), dFarX * 0.74, dFarY * 0.74).xy, natMix) * tw.y;
         }
         if (tw.z > 0.002) {
-          vec2 nA = textureGrad(uNormArray, vec3(uvNat * 1.32, 1.0), dNatX * 1.32, dNatY * 1.32).xy;
-          vec2 nB = textureGrad(uNormArray, vec3(uvNatFar * 1.32, 1.0), dFarX * 1.32, dFarY * 1.32).xy;
-          nSum += mix(nA, nB, natMix) * tw.z;
+          nSum += mix(textureGrad(uNormArray, vec3(uvNat * 1.32, 1.0), dNatX * 1.32, dNatY * 1.32).xy, textureGrad(uNormArray, vec3(uvNatFar * 1.32, 1.0), dFarX * 1.32, dFarY * 1.32).xy, natMix) * tw.z;
         }
         if (tw.w > 0.002) nSum += textureGrad(uNormArray, vec3(uvUrb, 3.0), dUrbX, dUrbY).xy * tw.w;
         vec2 nCon = (twConcrete > 0.002 || gRoadCurb > 0.002)
@@ -199,6 +212,6 @@ export const TERRAIN_NORMAL_FRAGMENT = `#include <normal_fragment_maps>
           ? textureGrad(uNormArray, vec3(uvUrb * 0.85, 5.0), dUrbX * 0.85, dUrbY * 0.85).xy
           : vec2(0.5);
         vec2 nMix = mix(mix(nBase, nCon, gRoadCurb), nAsph, gRoadAsph);
-        vec2 nSigned = (nMix * 2.0 - 1.0) * 0.7;
+        vec2 nSigned = (nMix * 2.0 - 1.0) * 0.7 * smoothstep(gNormLim, gNormLim * 0.65, vTerrainCamDist);
         normal = normalize(normal + (viewMatrix * vec4(nSigned.x, 0.0, -nSigned.y, 0.0)).xyz);
       }`;

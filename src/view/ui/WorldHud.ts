@@ -15,6 +15,7 @@ export interface WorldHudActions {
   onCycleTime(): void;
   onToggleCamera(): void;
   onOpenMap(): void;
+  onOpenCreator(): void;
 
   onCopyCoords(): void;
   onToggleFullscreen(): void;
@@ -27,6 +28,7 @@ export class WorldHud {
   private readonly banner: HTMLDivElement;
   private readonly toast: HTMLDivElement;
   private readonly promptEl: HTMLDivElement;
+  private readonly crosshairEl: HTMLDivElement;
   private readonly gaugeHud: VehicleGaugeHud;
   private readonly horseHud: HorseGaugeHud;
 
@@ -78,6 +80,7 @@ export class WorldHud {
         <button type="button" class="m3-chip-btn primary" data-act="settings"></button>
         <button type="button" class="m3-chip-btn primary" data-act="spawner"></button>
         <button type="button" class="m3-chip-btn primary" data-act="map"></button>
+        <button type="button" class="m3-chip-btn primary" data-act="creator"></button>
 
         <button type="button" class="m3-chip-btn" data-act="time">☀️</button>
         <button type="button" class="m3-chip-btn" data-act="cam">🎥</button>
@@ -106,6 +109,7 @@ export class WorldHud {
       if (act === 'settings') actions.onOpenSettings();
       else if (act === 'spawner') actions.onOpenSpawner();
       else if (act === 'map') actions.onOpenMap();
+      else if (act === 'creator') actions.onOpenCreator();
       else if (act === 'time') actions.onCycleTime();
       else if (act === 'cam') actions.onToggleCamera();
       else if (act === 'copy') actions.onCopyCoords();
@@ -115,8 +119,8 @@ export class WorldHud {
     this.controls = document.createElement('div');
     this.controls.className = 'hud-controls m3-surface';
 
-    const crosshair = document.createElement('div');
-    crosshair.className = 'hud-crosshair';
+    this.crosshairEl = document.createElement('div');
+    this.crosshairEl.className = 'hud-crosshair';
 
     this.banner = document.createElement('div');
     this.banner.className = 'hud-banner m3-surface';
@@ -131,11 +135,22 @@ export class WorldHud {
 
     this.gaugeHud = new VehicleGaugeHud(this.root, actions.onOpenHandling);
     this.horseHud = new HorseGaugeHud(this.root);
-    this.root.append(this.panel, this.controls, crosshair, this.banner, this.promptEl, this.toast);
+    this.root.append(this.panel, this.controls, this.crosshairEl, this.banner, this.promptEl, this.toast);
     container.appendChild(this.root);
   }
 
+  public setCreatorUiMode(active: boolean): void {
+    this.panel.style.display = active ? 'none' : '';
+    this.controls.style.display = active ? 'none' : '';
+    this.crosshairEl.style.display = active ? 'none' : '';
+    this.banner.style.display = active || isMobileDevice() ? 'none' : 'block';
+  }
+
   public setPointerLocked(locked: boolean): void {
+    if (this.panel.style.display === 'none') {
+      this.banner.style.display = 'none';
+      return;
+    }
     this.banner.style.display = locked || isMobileDevice() ? 'none' : 'block';
   }
 
@@ -178,10 +193,13 @@ export class WorldHud {
       this.perfLbl.textContent = t.perf;
       this.settingsBtn.textContent = `⚙️ ${t.settingsBtn}`;
       this.fsBtn.title = t.fullscreenBtn;
+      const clean = (s: string): string => (isMobileDevice() ? s.replace(/\s*\[[^\]]+\]/, '') : s);
       const spBtn = this.panel.querySelector('[data-act="spawner"]');
-      if (spBtn) spBtn.textContent = `➕ ${t.spawnerBtn}`;
+      if (spBtn) spBtn.textContent = `➕ ${clean(t.spawnerBtn)}`;
       const mapBtn = this.panel.querySelector('[data-act="map"]');
-      if (mapBtn) mapBtn.textContent = `🗺️ ${t.mapBtn}`;
+      if (mapBtn) mapBtn.textContent = `🗺️ ${clean(t.mapBtn)}`;
+      const crBtn = this.panel.querySelector('[data-act="creator"]');
+      if (crBtn) crBtn.textContent = langMgr.lang === 'fa' ? '🛠️ سازنده' : '🛠️ Creator';
     }
 
     const modeBase =

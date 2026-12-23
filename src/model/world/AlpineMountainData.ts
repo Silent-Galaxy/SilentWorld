@@ -90,7 +90,7 @@ export function sampleAlpineMountain(x: number, z: number, baseHeight: number): 
       const edgeDist = lobeR - mDist;
       const deepT = smoothstep(lobeR, lobeR * 0.24, mDist);
       const bedRipple = (fbm2D(x * 0.045, z * 0.045, seed + 881, 3) - 0.5) * 0.42;
-      const pondBed = ALPINE_MARSH.waterY + 0.32 - Math.pow(deepT, 0.78) * 1.58 + bedRipple * smoothstep(0, 10, edgeDist);
+      const pondBed = ALPINE_MARSH.waterY + 0.32 - Math.pow(deepT, 0.78) * 4.55 + bedRipple * smoothstep(0, 10, edgeDist);
       const basinBlend = smoothstep(lobeR, lobeR - 9, mDist);
       height = height + (pondBed - height) * basinBlend;
       marshMask = Math.max(
@@ -99,9 +99,11 @@ export function sampleAlpineMountain(x: number, z: number, baseHeight: number): 
       );
     } else if (mDist < rimOuter) {
       const rimT = 1 - smoothstep(lobeR, rimOuter, mDist);
-      const inflowOpen = smoothstep(16, 5, st.dist) * (z < ALPINE_MARSH.z - 14 ? 1 : 0);
+      const inflowOpen = smoothstep(22, 6, st.dist) * (z < ALPINE_MARSH.z - 6 ? 1 : 0);
+      const outflowOpen = smoothstep(16, 5, Math.abs(x - ALPINE_MARSH.x)) * (z > ALPINE_MARSH.z + 18 ? 1 : 0);
+      const openFactor = Math.max(inflowOpen, outflowOpen);
       const rimHeight = Math.max(height, ALPINE_MARSH.waterY + 0.95 + (fbm2D(x * 0.04, z * 0.04, seed + 823, 2) - 0.3) * 1.0);
-      height = height + (rimHeight - height) * rimT * (1 - inflowOpen * 0.85);
+      height = height + (rimHeight - height) * rimT * (1 - openFactor * 0.9);
       marshMask = rimT * 0.46;
     }
   }

@@ -12,13 +12,15 @@ import {
   SKY_RING_RADIUS
 } from './SkyAquariumGeo.ts';
 import type { TexturePack } from './TextureLibrary.ts';
-import { applyOceanWaterShader, AQUARIUM_FX_UNIFORMS } from './WaterShaderEffects.ts';
+import { AQUARIUM_FX_UNIFORMS, createWaterGlassMaterial, createWaterVolumeMaterial } from './WaterShaderEffects.ts';
 import { applyWorldCurvature } from './WorldCurveShader.ts';
+import { createBubblePointsMaterial } from './WaterBubblesSystem.ts';
 
 interface BubbleAgent {
-  theta: number;
+  baseTheta: number;
   radOff: number;
-  scale: number;
+  speed: number;
+  wobble: number;
   phase: number;
 }
 
@@ -26,9 +28,11 @@ export class ZooSkyAquarium {
   public readonly group = new THREE.Group();
   private readonly res = new DisposableGroup();
   private readonly agents: SkyAquariumAgents;
-  private readonly bubbleMesh: THREE.InstancedMesh;
+  private readonly bubblePoints: THREE.Points;
+  private readonly bubbleGeo: THREE.BufferGeometry;
+  private readonly bubbleMat: THREE.ShaderMaterial;
+  private readonly bubblePosAttr: THREE.BufferAttribute;
   private readonly bubbleAgents: BubbleAgent[] = [];
-  private readonly dummy = new THREE.Object3D();
   private readonly isMobile = isMobileDevice();
   private bubbleAccum = 0;
 
@@ -42,23 +46,17 @@ export class ZooSkyAquarium {
     this.res.trackGeo(ironGeo);
     this.res.trackGeo(goldGeo);
 
-    const glassBase = new THREE.MeshStandardMaterial({
-      color: 0xd9f4ff, roughness: 0.05, metalness: 0.0, envMapIntensity: 1.35,
-      transparent: true, opacity: 0.16, depthWrite: false, side: THREE.FrontSide
-    });
     const glassMat = textures
-      ? applyOceanWaterShader(glassBase, textures.waterCaustics, true, 0.09)
-      : applyWorldCurvature(glassBase);
-    this.res.trackMat(glassMat, !textures);
+      ? this.res.trackMat(createWaterGlassMaterial(-999, 9999, 0.06), false)
+      : this.res.trackMat(applyWorldCurvature(new THREE.MeshStandardMaterial({
+        color: 0xd9f4ff, roughness: 0.05, metalness: 0.0, transparent: true, opacity: 0.18, depthWrite: false
+      })), false);
 
-    const aquaBase = new THREE.MeshStandardMaterial({
-      color: 0x168aad, normalMap: textures?.waterNor, normalScale: new THREE.Vector2(0.25, 0.25),
-      roughness: 0.14, metalness: 0.0, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.BackSide
-    });
-    const aquaMat = textures
-      ? applyOceanWaterShader(aquaBase, textures.waterCaustics, false, 0.08)
-      : applyWorldCurvature(aquaBase);
-    this.res.trackMat(aquaMat, !textures);
+    const aquaBackMat = textures
+      ? this.res.trackMat(createWaterVolumeMaterial('sky_tube', textures.waterCaustics, textures.waterNor, this.isMobile ? 0.22 : 0.28, THREE.BackSide), false)
+      : this.res.trackMat(applyWorldCurvature(new THREE.MeshStandardMaterial({
+        color: 0x168aad, roughness: 0.14, metalness: 0.0, transparent: true, opacity: 0.26, depthWrite: false, side: THREE.BackSide
+      })), false);
 
     const ironMat = palette?.landmarks.metal ?? this.res.trackMat(new THREE.MeshStandardMaterial({
       color: 0x334155, map: textures?.metal.diff, normalMap: textures?.metal.nor, roughnessMap: textures?.metal.arm, roughness: 0.45, metalness: 0.85
@@ -67,35 +65,55 @@ export class ZooSkyAquarium {
       color: 0xd97706, map: textures?.metal.diff, normalMap: textures?.metal.nor, roughnessMap: textures?.metal.arm, roughness: 0.34, metalness: 0.85
     }));
 
-    const aquaMesh = new THREE.Mesh(waterTubeGeo, aquaMat);
-    aquaMesh.renderOrder = 13;
-    aquaMesh.userData.csmReady = true;
+    const aquaBackMesh = new THREE.Mesh(waterTubeGeo, aquaBackMat);
+    aquaBackMesh.renderOrder = 11;
+    aquaBackMesh.userData.csmReady = true;
     const glassMesh = new THREE.Mesh(tubeGeo, glassMat);
     glassMesh.renderOrder = 15;
     glassMesh.userData.csmReady = true;
     const ironMesh = new THREE.Mesh(ironGeo, ironMat);
     ironMesh.castShadow = !this.isMobile;
     const goldMesh = new THREE.Mesh(goldGeo, goldMat);
-    this.group.add(ironMesh, goldMesh, aquaMesh, glassMesh);
-
-    const bubbleCount = this.isMobile ? 28 : 84;
-    const bubbleMat = this.res.trackMat(applyWorldCurvature(new THREE.MeshStandardMaterial({
-      color: 0xe0f7ff, roughness: 0.08, metalness: 0.0, transparent: true, opacity: 0.44, depthWrite: false
-    })));
-    this.bubbleMesh = new THREE.InstancedMesh(this.res.trackGeo(new THREE.SphereGeometry(0.055, 5, 4)), bubbleMat, bubbleCount);
-    this.bubbleMesh.frustumCulled = false;
-    this.bubbleMesh.castShadow = false;
-    this.bubbleMesh.userData.csmReady = true;
-    for (let i = 0; i < bubbleCount; i++) {
-      this.bubbleAgents.push({
-        theta: (i / bubbleCount) * Math.PI * 2,
-        radOff: (((i * 73) % 19) / 18 - 0.5) * 2.2,
-        scale: 0.7 + ((i * 29) % 10) * 0.06,
-        phase: i * 0.71
-      });
+    this.group.add(ironMesh, goldMesh, aquaBackMesh, glassMesh);
+    if (!this.isMobile && textures) {
+      const aquaFrontMat = this.res.trackMat(createWaterVolumeMaterial('sky_tube', textures.waterCaustics, textures.waterNor, -0.06, THREE.FrontSide), false);
+      const aquaFrontMesh = new THREE.Mesh(waterTubeGeo, aquaFrontMat);
+      aquaFrontMesh.renderOrder = 13;
+      aquaFrontMesh.userData.csmReady = true;
+      this.group.add(aquaFrontMesh);
     }
+
+    const diffusers = 6;
+    const perDiff = this.isMobile ? 6 : 16;
+    const bubbleCount = diffusers * perDiff;
+    const positions = new Float32Array(bubbleCount * 3);
+    const sizes = new Float32Array(bubbleCount);
+    for (let d = 0; d < diffusers; d++) {
+      const diffTheta = (d / diffusers) * Math.PI * 2 + 0.25;
+      for (let k = 0; k < perDiff; k++) {
+        const idx = d * perDiff + k;
+        const sc = (k % 3 === 0 ? 0.52 : 0.78) + ((idx * 17) % 7) * 0.08;
+        sizes[idx] = sc * 0.11;
+        this.bubbleAgents.push({
+          baseTheta: diffTheta + (((k * 5) % 5) - 2) * 0.008,
+          radOff: (((k * 7) % 9) / 8 - 0.5) * 1.8,
+          speed: 0.34 + (k % 4) * 0.08,
+          wobble: 0.055 + (k % 3) * 0.015,
+          phase: (d * 0.19 + k * 0.083) % 1
+        });
+      }
+    }
+    this.bubbleGeo = new THREE.BufferGeometry();
+    this.bubblePosAttr = new THREE.BufferAttribute(positions, 3);
+    this.bubbleGeo.setAttribute('position', this.bubblePosAttr);
+    this.bubbleGeo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    this.bubbleMat = createBubblePointsMaterial(0xe0f7ff, 0.92);
+    this.bubblePoints = new THREE.Points(this.bubbleGeo, this.bubbleMat);
+    this.bubblePoints.frustumCulled = false;
+    this.bubblePoints.userData.csmReady = true;
+    this.bubblePoints.renderOrder = 14;
     this.agents = new SkyAquariumAgents();
-    this.group.add(this.agents.group, this.bubbleMesh);
+    this.group.add(this.agents.group, this.bubblePoints);
   }
 
   private updateBubbles(timeSec: number, dt: number, dSq: number): void {
@@ -103,20 +121,19 @@ export class ZooSkyAquarium {
     if (this.bubbleAccum < (this.isMobile ? 0.055 : dSq > 1600 ? 0.036 : 0)) return;
     this.bubbleAccum = 0;
 
+    const arr = this.bubblePosAttr.array as Float32Array;
     for (let i = 0; i < this.bubbleAgents.length; i++) {
       const b = this.bubbleAgents[i];
-      const rad = SKY_RING_RADIUS + b.radOff * 0.7;
-      const cycle = (timeSec * 0.55 + b.phase) % 1;
-      const x = SKY_RING_CX + Math.cos(b.theta) * rad + Math.sin(timeSec * 2.2 + i) * 0.09;
-      const z = SKY_RING_CZ + Math.sin(b.theta) * rad + Math.cos(timeSec * 1.9 + i) * 0.09;
-      const y = sampleSkyRingY(b.theta) - 1.35 + cycle * 2.6;
-      this.dummy.position.set(x, y, z);
-      this.dummy.rotation.set(0, 0, 0);
-      this.dummy.scale.setScalar(b.scale * (0.7 + cycle * 0.5));
-      this.dummy.updateMatrix();
-      this.bubbleMesh.setMatrixAt(i, this.dummy.matrix);
+      const cycle = (timeSec * b.speed + b.phase) % 1;
+      const th = b.baseTheta + cycle * 0.055;
+      const rad = SKY_RING_RADIUS + b.radOff;
+      const localY = -1.32 + cycle * 2.55;
+      const k = i * 3;
+      arr[k] = SKY_RING_CX + Math.cos(th) * rad + Math.sin(timeSec * 2.4 + i) * b.wobble;
+      arr[k + 1] = sampleSkyRingY(th) + localY;
+      arr[k + 2] = SKY_RING_CZ + Math.sin(th) * rad + Math.cos(timeSec * 2.1 + i) * b.wobble;
     }
-    this.bubbleMesh.instanceMatrix.needsUpdate = true;
+    this.bubblePosAttr.needsUpdate = true;
   }
 
   public update(timeSec: number, dt: number, px: number, pz: number): void {
@@ -124,7 +141,7 @@ export class ZooSkyAquarium {
     const activeSq = this.isMobile ? 76 * 76 : 95 * 95;
     const animate = dSq <= activeSq;
     this.agents.group.visible = animate;
-    this.bubbleMesh.visible = animate;
+    this.bubblePoints.visible = animate;
     if (!animate) return;
 
     AQUARIUM_FX_UNIFORMS.uTime.value = timeSec;
@@ -134,7 +151,8 @@ export class ZooSkyAquarium {
 
   public dispose(): void {
     this.agents.dispose();
-    this.bubbleMesh.dispose();
+    this.bubbleGeo.dispose();
+    this.bubbleMat.dispose();
     this.res.dispose();
   }
 }

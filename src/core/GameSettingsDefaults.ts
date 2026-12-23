@@ -52,6 +52,7 @@ export interface GameSettings {
   viewDistance: number;
   chunkRadius: number;
   bloomEnabled: boolean;
+  waterReflection: boolean;
   fsrSharpen: boolean;
   sharpenStrength: number;
   adaptiveRes: boolean;
@@ -77,13 +78,13 @@ export const GRAPHICS_PRESET_PATCHES: Record<
   Exclude<GraphicsPreset, 'custom'>,
   Pick<
     GameSettings,
-    'dprScale' | 'shadowQuality' | 'viewDistance' | 'chunkRadius' | 'bloomEnabled' | 'fsrSharpen' | 'sharpenStrength' | 'adaptiveRes' | 'fpsGuard'
+    'dprScale' | 'shadowQuality' | 'viewDistance' | 'chunkRadius' | 'bloomEnabled' | 'waterReflection' | 'fsrSharpen' | 'sharpenStrength' | 'adaptiveRes' | 'fpsGuard'
   >
 > = {
-  low: { dprScale: 0.65, shadowQuality: 'off', viewDistance: 260, chunkRadius: 1, bloomEnabled: false, fsrSharpen: false, sharpenStrength: 0.5, adaptiveRes: false, fpsGuard: true },
-  medium: { dprScale: 0.9, shadowQuality: 'low', viewDistance: 380, chunkRadius: 1, bloomEnabled: false, fsrSharpen: false, sharpenStrength: 0.45, adaptiveRes: false, fpsGuard: true },
-  high: { dprScale: 1.0, shadowQuality: 'high', viewDistance: 520, chunkRadius: 2, bloomEnabled: true, fsrSharpen: false, sharpenStrength: 0.35, adaptiveRes: false, fpsGuard: false },
-  ultra: { dprScale: 1.2, shadowQuality: 'ultra', viewDistance: 680, chunkRadius: 3, bloomEnabled: true, fsrSharpen: false, sharpenStrength: 0.25, adaptiveRes: false, fpsGuard: false }
+  low: { dprScale: 0.72, shadowQuality: 'off', viewDistance: 280, chunkRadius: 1, bloomEnabled: false, waterReflection: false, fsrSharpen: false, sharpenStrength: 0.5, adaptiveRes: false, fpsGuard: true },
+  medium: { dprScale: 0.9, shadowQuality: 'low', viewDistance: 380, chunkRadius: 1, bloomEnabled: false, waterReflection: true, fsrSharpen: false, sharpenStrength: 0.45, adaptiveRes: false, fpsGuard: true },
+  high: { dprScale: 1.0, shadowQuality: 'high', viewDistance: 520, chunkRadius: 2, bloomEnabled: true, waterReflection: true, fsrSharpen: false, sharpenStrength: 0.35, adaptiveRes: false, fpsGuard: false },
+  ultra: { dprScale: 1.2, shadowQuality: 'ultra', viewDistance: 680, chunkRadius: 3, bloomEnabled: true, waterReflection: true, fsrSharpen: false, sharpenStrength: 0.25, adaptiveRes: false, fpsGuard: false }
 };
 
 export function isMobileDevice(): boolean {
@@ -131,25 +132,25 @@ export function computeStandardTouchLayout(
 ): Record<TouchControlId, { x: number; y: number }> {
   const w = Math.max(320, viewW);
   const h = Math.max(320, viewH);
-  const compact = h < 450;
-  const step = Math.max(58, Math.min(78, Math.min(w, h) * 0.185)) * scale;
-  const padX = Math.max(22, w * 0.045);
-  const padY = Math.max(22, h * 0.045);
-  const stickHalf = (compact ? 48 : 54) * scale;
-  const jx = padX + stickHalf + 8;
-  const jy = h - padY - stickHalf - 6;
-  const ax = w - padX - 34 * scale;
-  const ay = h - padY - 36 * scale;
+  const landscape = w > h && h < 500;
+  const step = (landscape ? Math.max(48, Math.min(56, h * 0.15)) : Math.max(58, Math.min(76, Math.min(w, h) * 0.185))) * scale;
+  const padX = Math.max(landscape ? 30 : 22, w * 0.042);
+  const padY = Math.max(landscape ? 16 : 22, h * 0.042);
+  const stickHalf = (landscape ? 44 : h < 450 ? 48 : 54) * scale;
+  const jx = padX + stickHalf + 6;
+  const jy = h - padY - stickHalf - 4;
+  const ax = w - padX - 28 * scale;
+  const ay = h - padY - 28 * scale;
 
   return {
     joystick: { x: jx, y: jy },
     jump: { x: ax, y: ay },
     crouch: { x: ax - step * 1.12, y: ay + 2 },
-    sprint: { x: ax, y: ay - step * 1.1 },
-    interact: { x: ax - step * 1.12, y: ay - step * 1.06 },
-    fly: { x: ax, y: ay - step * 2.16 },
-    camera: { x: ax - step * 1.12, y: ay - step * 2.14 },
-    lights: { x: Math.max(jx + stickHalf + 42 * scale, ax - step * 2.18), y: ay - step * 1.5 }
+    sprint: { x: ax, y: ay - step * 1.08 },
+    interact: { x: ax - step * 1.12, y: ay - step * 1.05 },
+    fly: { x: ax, y: ay - step * 2.12 },
+    camera: { x: ax - step * 1.12, y: ay - step * 2.1 },
+    lights: { x: Math.max(jx + stickHalf + 38 * scale, ax - step * 2.18), y: ay - step * 1.35 }
   };
 }
 

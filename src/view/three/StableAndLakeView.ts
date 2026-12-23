@@ -5,9 +5,8 @@ import { BROOM_STAND_POS, STABLE_HAY_SPOTS, STABLE_PADDOCK_BOUNDS, STABLE_WATER_
 import { DisposableGroup, flushMergedGroup, pushTiledBox } from './DisposableGroup.ts';
 import { createLandmarkMaterials, type LandmarkMaterialSet } from './LandmarkMaterials.ts';
 import type { MaterialPalette } from './MaterialPalette.ts';
-import { buildOasisLake } from './OasisLakeHelper.ts';
+import { buildOasisLake, type OasisLakeRuntime } from './OasisLakeHelper.ts';
 import type { TexturePack } from './TextureLibrary.ts';
-import type { WaterBubblesSystem } from './WaterBubblesSystem.ts';
 
 export class StableAndLakeView {
   public readonly group = new THREE.Group();
@@ -19,7 +18,7 @@ export class StableAndLakeView {
   private readonly isMobile = isMobileDevice();
 
   private readonly textures?: TexturePack;
-  private readonly lakeBubbles: WaterBubblesSystem;
+  private readonly lakeRuntime: OasisLakeRuntime;
   private lastTimeSec = -1;
 
   constructor(textures?: TexturePack, palette?: MaterialPalette) {
@@ -32,7 +31,7 @@ export class StableAndLakeView {
     }
     this.group.add(this.stableGroup, this.lakeGroup);
     this.buildStable(mats);
-    this.lakeBubbles = buildOasisLake(this.lakeGroup, this.res, -340, -110, this.textures, mats);
+    this.lakeRuntime = buildOasisLake(this.lakeGroup, this.res, -340, -110, this.textures, mats);
   }
 
   private fallbackStd(color: number, roughness: number, metalness = 0.0): THREE.MeshStandardMaterial {
@@ -122,17 +121,19 @@ export class StableAndLakeView {
   public update(timeSec: number, px = 0, pz = 0, _npcs?: unknown, frustum?: THREE.Frustum): void {
     const dt = this.lastTimeSec < 0 ? 0.016 : Math.min(0.05, Math.max(0.001, timeSec - this.lastTimeSec));
     this.lastTimeSec = timeSec;
-    const stMax = this.isMobile ? 96 : 120;
-    const lkMax = this.isMobile ? 130 : 165;
+    const stMax = this.isMobile ? 84 : 110;
+    const lkMax = this.isMobile ? 105 : 145;
     const stDistSq = (px - 61) ** 2 + (pz - 25) ** 2;
     const lkDistSq = (px + 340) ** 2 + (pz + 110) ** 2;
     this.stableGroup.visible = stDistSq <= stMax * stMax && (!frustum || stDistSq <= 400 || frustum.intersectsSphere(this.cullSphere.set(this.cullSphere.center.set(61, 2, 25.5), 28)));
     this.lakeGroup.visible = lkDistSq <= lkMax * lkMax && (!frustum || lkDistSq <= 3600 || frustum.intersectsSphere(this.cullSphere.set(this.cullSphere.center.set(-340, 0, -110), 60)));
-    this.lakeBubbles.update(dt, lkDistSq, this.lakeGroup.visible);
+    this.lakeRuntime.bubbles.update(dt, lkDistSq, this.lakeGroup.visible);
+    this.lakeRuntime.fishSchool.update(timeSec, dt, px, pz, this.lakeGroup.visible);
   }
 
   public dispose(): void {
-    this.lakeBubbles.dispose();
+    this.lakeRuntime.bubbles.dispose();
+    this.lakeRuntime.fishSchool.dispose();
     this.ownedMats?.dispose();
     this.res.dispose();
   }

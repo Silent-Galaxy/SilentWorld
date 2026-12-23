@@ -25,17 +25,19 @@ export function applyFootPostureLayer(
     const sweepL = Math.sin(stroke);
     const sweepR = Math.sin(stroke + Math.PI);
     const kick = Math.sin(stroke * 1.4);
+    const armY = -0.36 + moveMix * 0.22 + Math.cos(stroke) * (0.14 + moveMix * 0.24);
+    const armZ = -0.44 - moveMix * 0.46;
     if (!firstPerson) {
-      aimBone(bones.spine, bones.spineChild, 0, 0.92 - moveMix * 0.42, -0.18 - moveMix * 0.46, groupRoot, 0.85);
+      aimBone(bones.spine, bones.spineChild, 0, 0.92 - moveMix * 0.38, -0.16 - moveMix * 0.48, groupRoot, 0.82);
     }
-    aimBone(bones.upperArmL, bones.lowerArmL, -0.58 - sweepL * 0.34, 0.25 + Math.cos(stroke) * 0.35, -0.52 - moveMix * 0.4, groupRoot, 0.95);
-    aimBone(bones.upperArmR, bones.lowerArmR, 0.58 + sweepR * 0.34, 0.25 + Math.cos(stroke + Math.PI) * 0.35, -0.52 - moveMix * 0.4, groupRoot, 0.95);
-    aimBone(bones.lowerArmL, bones.handL, -0.35, 0.35 + Math.max(0, sweepL) * 0.4, -0.82, groupRoot, 0.9);
-    aimBone(bones.lowerArmR, bones.handR, 0.35, 0.35 + Math.max(0, sweepR) * 0.4, -0.82, groupRoot, 0.9);
-    aimBone(bones.thighL, bones.calfL, -0.14, -0.88 + kick * 0.35, 0.25 + moveMix * 0.45, groupRoot, 0.9);
-    aimBone(bones.thighR, bones.calfR, 0.14, -0.88 - kick * 0.35, 0.25 + moveMix * 0.45, groupRoot, 0.9);
-    aimBone(bones.calfL, bones.footL, -0.05, -0.82, 0.48 + kick * 0.25, groupRoot, 0.85);
-    aimBone(bones.calfR, bones.footR, 0.05, -0.82, 0.48 - kick * 0.25, groupRoot, 0.85);
+    aimBone(bones.upperArmL, bones.lowerArmL, -0.46 - sweepL * (0.18 + moveMix * 0.24), armY, armZ, groupRoot, firstPerson ? 0.65 : 0.92);
+    aimBone(bones.upperArmR, bones.lowerArmR, 0.46 + sweepR * (0.18 + moveMix * 0.24), -0.36 + moveMix * 0.22 + Math.cos(stroke + Math.PI) * (0.14 + moveMix * 0.24), armZ, groupRoot, firstPerson ? 0.65 : 0.92);
+    aimBone(bones.lowerArmL, bones.handL, -0.24, 0.18 + Math.max(0, sweepL) * 0.34, -0.86, groupRoot, firstPerson ? 0.6 : 0.88);
+    aimBone(bones.lowerArmR, bones.handR, 0.24, 0.18 + Math.max(0, sweepR) * 0.34, -0.86, groupRoot, firstPerson ? 0.6 : 0.88);
+    aimBone(bones.thighL, bones.calfL, -0.14, -0.88 + kick * (0.18 + moveMix * 0.22), 0.22 + moveMix * 0.42, groupRoot, 0.9);
+    aimBone(bones.thighR, bones.calfR, 0.14, -0.88 - kick * (0.18 + moveMix * 0.22), 0.22 + moveMix * 0.42, groupRoot, 0.9);
+    aimBone(bones.calfL, bones.footL, -0.05, -0.84, 0.42 + kick * 0.22, groupRoot, 0.85);
+    aimBone(bones.calfR, bones.footR, 0.05, -0.84, 0.42 - kick * 0.22, groupRoot, 0.85);
     return;
   }
   if (!grounded && !flying) {
@@ -95,8 +97,9 @@ export function applyFallbackSwimPose(
   rig.rightLeg.upper.rotation.set(damp(rig.rightLeg.upper.rotation.x, -0.15 - kick, rate, dt), 0, damp(rig.rightLeg.upper.rotation.z, 0.12, rate, dt));
   rig.leftLeg.lower.rotation.x = damp(rig.leftLeg.lower.rotation.x, -0.35 - Math.max(0, -kick) * 0.5, rate, dt);
   rig.rightLeg.lower.rotation.x = damp(rig.rightLeg.lower.rotation.x, -0.35 - Math.max(0, kick) * 0.5, rate, dt);
-  rig.leftArm.upper.rotation.set(damp(rig.leftArm.upper.rotation.x, 0.55 + Math.sin(stroke) * 0.72, rate, dt), 0, damp(rig.leftArm.upper.rotation.z, -0.58 - Math.cos(stroke) * 0.28, rate, dt));
-  rig.rightArm.upper.rotation.set(damp(rig.rightArm.upper.rotation.x, 0.55 + Math.sin(stroke + Math.PI) * 0.72, rate, dt), 0, damp(rig.rightArm.upper.rotation.z, 0.58 + Math.cos(stroke + Math.PI) * 0.28, rate, dt));
-  rig.leftArm.lower.rotation.x = damp(rig.leftArm.lower.rotation.x, 0.45 + Math.max(0, Math.sin(stroke)) * 0.5, rate, dt);
-  rig.rightArm.lower.rotation.x = damp(rig.rightArm.lower.rotation.x, 0.45 + Math.max(0, Math.sin(stroke + Math.PI)) * 0.5, rate, dt);
+  const reachX = 0.25 + moveMix * 0.55;
+  rig.leftArm.upper.rotation.set(damp(rig.leftArm.upper.rotation.x, reachX + Math.sin(stroke) * (0.32 + moveMix * 0.45), rate, dt), 0, damp(rig.leftArm.upper.rotation.z, -0.48 - Math.cos(stroke) * 0.24, rate, dt));
+  rig.rightArm.upper.rotation.set(damp(rig.rightArm.upper.rotation.x, reachX + Math.sin(stroke + Math.PI) * (0.32 + moveMix * 0.45), rate, dt), 0, damp(rig.rightArm.upper.rotation.z, 0.48 + Math.cos(stroke + Math.PI) * 0.24, rate, dt));
+  rig.leftArm.lower.rotation.x = damp(rig.leftArm.lower.rotation.x, 0.42 + Math.max(0, Math.sin(stroke)) * 0.42, rate, dt);
+  rig.rightArm.lower.rotation.x = damp(rig.rightArm.lower.rotation.x, 0.42 + Math.max(0, Math.sin(stroke + Math.PI)) * 0.42, rate, dt);
 }

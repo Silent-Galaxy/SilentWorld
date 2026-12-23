@@ -23,10 +23,23 @@ import { TrafficAndNpcModel, type NpcCarSnapshot, type NpcPersonSnapshot } from 
 import { WorldCameraRig } from './WorldCameraRig.ts';
 import { WorldChunkStreamer } from './WorldChunkStreamer.ts';
 import type { TimeOfDay } from './WorldConfig.ts';
-import { togglePlayerMount, type MountStateRefs } from './WorldMountHelpers.ts';
+import { teleportExplorerOp, togglePlayerMount, type MountStateRefs } from './WorldMountHelpers.ts';
 import { buildWorldSnapshot } from './WorldSnapshotBuilder.ts';
 import { WorldTimeController } from './WorldTimeController.ts';
 import type { MountKind, WorldEvents, WorldSnapshot } from './WorldTypes.ts';
+import { CreatorTerrainStore } from '../creator/CreatorTerrainStore.ts';
+import type { FoliageBackupEntry, PaintedTreeSpecies } from '../creator/CreatorFoliageGrid.ts';
+import type { CellBackupEntry } from '../creator/CreatorTerrainGrid.ts';
+import type { WaterBackupEntry, WaterStyleConfig } from '../creator/CreatorWaterGrid.ts';
+import { getActiveCreatorWaterRev } from '../creator/CreatorWorldState.ts';
+import {
+  addBlankAnimalSpawn, getBlankAnimalSpawns, getBlankHorseSpawns, getBlankNpcSnapshots,
+  getBlankVehicleSpawns, hasBlankNpcs, removeBlankAnimalSpawn, tickBlankNpcs
+} from '../creator/CreatorTagsAndSpawns.ts';
+import { applyAiSpawnToWorld } from '../creator/WorldAiSpawnHelper.ts';
+import type { CreatorSurfaceKind, PlanetDef, PlanetSurfacePreset } from '../creator/WorldOverrideOps.ts';
+import { sampleBaseTerrainHeight, sampleTerrain, sampleTerrainHeight } from './TerrainSampler.ts';
+import { sampleWaterAt } from './WaterZones.ts';
 
 export type { MountKind, WorldEvents, WorldSnapshot };
 
@@ -37,6 +50,7 @@ export class WorldModel {
   public readonly vehicles: VehicleModel[] = [];
   public readonly helicopter: HelicopterModel;
   public readonly horses: HorseModel[] = [];
+  public readonly creator: CreatorTerrainStore;
 
   private readonly chunkStreamer: WorldChunkStreamer;
   private readonly timeCtrl = new WorldTimeController();
@@ -64,8 +78,18 @@ export class WorldModel {
   private lastStepDt = 1 / 60;
   private crowdBudget = 1.0;
   private crowdAccumDt = 0;
+  private creatorDetached = false;
+  private readonly creatorCamPos = { x: 0, y: 26, z: 36 };
+  private readonly creatorVel = { x: 0, y: 0, z: 0 };
+  private readonly preSpaceCamPos = { x: 0, y: 26, z: 36 };
+  private focusedSpacePlanetId = 'planet_blank_1';
+  private readonly blankVisibleHorses = new Set<string>();
+  private readonly blankVisibleVehicles = new Set<string>();
+  private readonly mergedNpcsScratch: NpcPersonSnapshot[] = [];
 
-  constructor() {
+  constructor(studioMode = false) {
+    this.creator = new CreatorTerrainStore(studioMode);
+    this.focusedSpacePlanetId = this.creator.getActivePlanet().id;
     this.customSpawns = loadCustomSpawns();
     for (const def of INITIAL_VEHICLES) {
       this.vehicles.push(new VehicleModel(this.physics, def.id, def.presetId, def.x, def.z, def.yaw));
@@ -104,8 +128,381 @@ export class WorldModel {
   }
 
   public init(): void {
+    const planet = this.creator.getActivePlanet();
+    this.physics.setGravity(planet.gravityY);
+    this.physics.setEarthStructuresEnabled(!planet.blankBase);
+    const sp = this.creator.getActiveSpawn();
+    if (planet.blankBase) {
+      this.explorer.setPosition(sp.x, sp.y + 0.5, sp.z);
+    }
     this.chunkStreamer.sync(this.explorer.state.x, this.explorer.state.z, true);
+    this.syncPlanetSpawnedEntities();
     this.events.emit('time:changed', this.timeCtrl.bucket);
+  }
+
+  public isBlankPlanet(): boolean {
+    return this.creator.getActivePlanet().blankBase;
+  }
+
+  public applyPlanetSettingsAndReload(resetCamera = true): void {
+    const planet = this.creator.getActivePlanet();
+    this.cameraRig.spaceViewActive = false;
+    this.physics.setGravity(planet.gravityY);
+    this.physics.setEarthStructuresEnabled(!planet.blankBase);
+    this.chunkStreamer.reloadAllLoadedChunks();
+    this.syncPlanetSpawnedEntities();
+    if (resetCamera) {
+      const sp = this.creator.getActiveSpawn();
+      const gY = sampleWorldGroundHeight(sp.x, sp.z);
+      this.creatorCamPos.x = sp.x;
+      this.creatorCamPos.y = Math.max(gY + 24, sp.y + 24);
+      this.creatorCamPos.z = sp.z + 32;
+      this.cameraRig.pitch = -0.52;
+      this.cameraRig.yaw = 0;
+      this.teleportTo(sp.x, sp.z);
+    }
+    this.events.emit('terrain:reset', undefined);
+  }
+
+  public clearActiveWater(): boolean {
+    if (!this.creator.clearWaterOnly()) return false;
+    this.events.emit('terrain:reset', undefined);
+    return true;
+  }
+
+  public clearActiveFoliage(): boolean {
+    if (!this.creator.clearFoliageOnly()) return false;
+    this.chunkStreamer.reloadAllLoadedChunks();
+    this.events.emit('terrain:reset', undefined);
+    return true;
+  }
+
+  public resetActivePlanetEdits(makeFlat: boolean, targetId?: string): boolean {
+    const pid = targetId ?? this.creator.getActivePlanet().id;
+    if (!this.creator.clearActiveTerrain(makeFlat, pid)) return false;
+    if (pid === this.creator.getActivePlanet().id && !this.cameraRig.spaceViewActive) this.applyPlanetSettingsAndReload(false);
+    return true;
+  }
+
+  public clearWaterOnPlanet(targetId?: string): boolean {
+    const pid = targetId ?? this.creator.getActivePlanet().id;
+    if (!this.creator.clearWaterOnly(pid)) return false;
+    if (pid === this.creator.getActivePlanet().id) this.events.emit('terrain:reset', undefined);
+    return true;
+  }
+
+  public deleteCustomPlanet(planetId: string): boolean {
+    const wasActive = this.creator.getActivePlanet().id === planetId;
+    if (!this.creator.deletePlanet(planetId)) return false;
+    if (this.focusedSpacePlanetId === planetId) this.focusedSpacePlanetId = this.creator.getActivePlanet().id;
+    if (wasActive && !this.cameraRig.spaceViewActive) this.applyPlanetSettingsAndReload(true);
+    return true;
+  }
+
+  public clonePlanetInSpace(sourceId: string): PlanetDef | null {
+    const copy = this.creator.clonePlanet(sourceId);
+    if (!copy) return null;
+    if (this.cameraRig.spaceViewActive) this.focusPlanetInSpace(copy.id);
+    else this.switchPlanet(copy.id);
+    return copy;
+  }
+
+  public importEarthTerrainToPlanet(targetId?: string): { targetPlanetId: string; createdClone: boolean } {
+    const res = this.creator.applyPresetToPlanet(targetId ?? this.creator.getActivePlanet().id, 'earth_terrain');
+    if (res.createdClone) {
+      if (this.cameraRig.spaceViewActive) this.focusPlanetInSpace(res.targetPlanetId);
+      else this.switchPlanet(res.targetPlanetId);
+    } else if (res.targetPlanetId === this.creator.getActivePlanet().id && !this.cameraRig.spaceViewActive) {
+      this.applyPlanetSettingsAndReload(false);
+    }
+    return res;
+  }
+
+  public setDefaultStudioPlanet(planetId: string): boolean {
+    return this.creator.setDefaultStudioPlanet(planetId);
+  }
+
+  public getFocusedSpacePlanetId(): string {
+    return this.focusedSpacePlanetId;
+  }
+
+  public switchPlanet(planetId: string): boolean {
+    if (!this.creator.setActivePlanet(planetId)) return false;
+    this.focusedSpacePlanetId = planetId;
+    this.applyPlanetSettingsAndReload();
+    return true;
+  }
+
+  public addPlanetInSpace(name: string, skyHex: string, gravityY: number, blankBase: boolean, distanceM: number, globeRadius: number, surfacePreset: PlanetSurfacePreset = 'rolling'): PlanetDef {
+    return this.creator.addPlanet(name, skyHex, gravityY, blankBase, distanceM, globeRadius, surfacePreset);
+  }
+
+  public setPlanetSurfacePreset(preset: PlanetSurfacePreset): boolean {
+    if (!this.creator.setPlanetSurfacePreset(preset)) return false;
+    this.applyPlanetSettingsAndReload();
+    return true;
+  }
+
+  public focusPlanetInSpace(planetId: string): boolean {
+    const p = this.creator.getPlanets().find((x) => x.id === planetId);
+    if (!p?.space) return false;
+    this.focusedSpacePlanetId = planetId;
+    this.creatorDetached = true;
+    this.cameraRig.spaceViewActive = true;
+    this.creatorCamPos.x = p.space.x;
+    this.creatorCamPos.y = p.space.y + p.space.globeRadius * 2.1 + 190;
+    this.creatorCamPos.z = p.space.z + p.space.globeRadius * 3.8 + 340;
+    this.cameraRig.yaw = 0;
+    this.cameraRig.pitch = -0.44;
+    return true;
+  }
+
+  public isCreatorDetached(): boolean {
+    return this.creatorDetached;
+  }
+
+  public setCreatorDetached(detached: boolean): void {
+    if (this.creatorDetached === detached) return;
+    this.creatorDetached = detached;
+    if (detached) {
+      const s = this.explorer.state;
+      this.creatorCamPos.x = s.x;
+      this.creatorCamPos.y = Math.max(sampleWorldGroundHeight(s.x, s.z) + 22, s.y + 20);
+      this.creatorCamPos.z = s.z + 28;
+      this.cameraRig.pitch = -0.48;
+    } else {
+      this.cameraRig.spaceViewActive = false;
+      const gY = sampleWorldGroundHeight(this.creatorCamPos.x, this.creatorCamPos.z);
+      this.explorer.setFlying(false);
+      this.explorer.setPosition(this.creatorCamPos.x, Math.max(gY + 0.5, 0), this.creatorCamPos.z);
+      this.chunkStreamer.sync(this.creatorCamPos.x, this.creatorCamPos.z, true);
+    }
+  }
+
+  public setPlanetGravity(gravityY: number): void {
+    this.creator.setPlanetGravity(gravityY);
+    this.physics.setGravity(this.creator.getActivePlanet().gravityY);
+  }
+
+  public setCreatorSpawn(x: number, y: number, z: number): void {
+    this.creator.setSpawnPoint({ x, y, z });
+  }
+
+  public adjustCreatorZoom(deltaY: number): void {
+    if (!this.creatorDetached) {
+      this.cameraRig.adjustCreatorZoom(deltaY);
+      return;
+    }
+    const step = (this.cameraRig.spaceViewActive ? 110 : 8) * (deltaY < 0 ? 1 : -1);
+    const cy = Math.cos(this.cameraRig.pitch);
+    const fx = -Math.sin(this.cameraRig.yaw) * cy;
+    const fy = Math.sin(this.cameraRig.pitch);
+    const fz = -Math.cos(this.cameraRig.yaw) * cy;
+    this.creatorCamPos.x += fx * step;
+    this.creatorCamPos.y += fy * step;
+    this.creatorCamPos.z += fz * step;
+    if (!this.cameraRig.spaceViewActive) {
+      const gY = sampleWorldGroundHeight(this.creatorCamPos.x, this.creatorCamPos.z);
+      this.creatorCamPos.y = Math.max(gY + 1.5, this.creatorCamPos.y);
+    }
+  }
+
+  public isSpaceView(): boolean {
+    return this.cameraRig.spaceViewActive;
+  }
+
+  public toggleSpaceOrbit(force?: boolean): boolean {
+    const next = force ?? !this.cameraRig.spaceViewActive;
+    if (next === this.cameraRig.spaceViewActive) return next;
+    if (next) {
+      this.creatorDetached = true;
+      this.preSpaceCamPos.x = this.creatorCamPos.x;
+      this.preSpaceCamPos.y = this.creatorCamPos.y;
+      this.preSpaceCamPos.z = this.creatorCamPos.z;
+      this.focusedSpacePlanetId = this.creator.getActivePlanet().id;
+      const sp = this.creator.getActivePlanet().space ?? { x: 0, y: 1400, z: 0, globeRadius: 140 };
+      this.creatorCamPos.x = sp.x;
+      this.creatorCamPos.y = sp.y + 560;
+      this.creatorCamPos.z = sp.z + 1150;
+      this.cameraRig.spaceViewActive = true;
+      this.cameraRig.yaw = 0;
+      this.cameraRig.pitch = -0.42;
+    } else {
+      this.cameraRig.spaceViewActive = false;
+      this.creatorCamPos.x = this.preSpaceCamPos.x;
+      this.creatorCamPos.y = Math.max(sampleWorldGroundHeight(this.preSpaceCamPos.x, this.preSpaceCamPos.z) + 18, this.preSpaceCamPos.y);
+      this.creatorCamPos.z = this.preSpaceCamPos.z;
+      this.cameraRig.pitch = -0.45;
+    }
+    return next;
+  }
+
+  public copyCreatorArea(x: number, z: number, radius: number): number {
+    return this.creator.copyArea(x, z, radius, sampleBaseTerrainHeight);
+  }
+
+  public pasteCreatorArea(x: number, z: number, softness: number): boolean {
+    return this.creator.pasteArea(x, z, softness, sampleBaseTerrainHeight, (minX, minZ, maxX, maxZ) => {
+      this.chunkStreamer.refreshChunksInRect(minX, minZ, maxX, maxZ, true);
+      this.events.emit('terrain:dirty', { minX, minZ, maxX, maxZ });
+    });
+  }
+
+  public applyTerrainBrushLive(
+    kind: 'raise' | 'dig' | 'flatten' | 'smooth' | 'biome',
+    x: number,
+    z: number,
+    radius: number,
+    strength: number,
+    softness: number,
+    targetY: number | null,
+    surface: CreatorSurfaceKind,
+    backup: Map<string, CellBackupEntry>
+  ): void {
+    this.creator.applyBrushLive(kind, x, z, radius, strength, softness, targetY, surface, sampleBaseTerrainHeight, backup);
+    this.chunkStreamer.refreshChunksInRect(x - radius - 4, z - radius - 4, x + radius + 4, z + radius + 4, false);
+  }
+
+  public finalizeTerrainStroke(backup: Map<string, CellBackupEntry>): void {
+    this.creator.commitStrokeBackup(backup, (minX, minZ, maxX, maxZ) => {
+      this.chunkStreamer.refreshChunksInRect(minX, minZ, maxX, maxZ, true);
+      this.events.emit('terrain:dirty', { minX, minZ, maxX, maxZ });
+    });
+  }
+
+  public pourWaterLive(x: number, z: number, radius: number, strength: number, drain: boolean, backup: Map<string, WaterBackupEntry>): void {
+    this.creator.pourWaterLive(x, z, radius, strength, drain, sampleTerrainHeight, backup);
+  }
+
+  public finalizeWaterStroke(backup: Map<string, WaterBackupEntry>): void {
+    this.creator.commitWaterBackup(backup, (minX, minZ, maxX, maxZ) => {
+      this.events.emit('terrain:dirty', { minX, minZ, maxX, maxZ });
+    });
+  }
+
+  public paintFoliageLive(x: number, z: number, radius: number, species: PaintedTreeSpecies, density: number, erase: boolean, backup: Map<string, FoliageBackupEntry>): void {
+    this.creator.paintFoliageLive(
+      x,
+      z,
+      radius,
+      species,
+      density,
+      erase,
+      sampleTerrainHeight,
+      (wx, wz, gy) => sampleWaterAt(wx, wz, gy).depth > 0.08,
+      backup
+    );
+  }
+
+  public finalizeFoliageStroke(backup: Map<string, FoliageBackupEntry>): void {
+    this.creator.commitFoliageBackup(backup, (minX, minZ, maxX, maxZ) => {
+      this.chunkStreamer.refreshChunksInRect(minX, minZ, maxX, maxZ, true);
+      this.events.emit('terrain:dirty', { minX, minZ, maxX, maxZ });
+    });
+  }
+
+  public setWaterStyle(patch: Partial<WaterStyleConfig>): void {
+    this.creator.updateWaterStyle(patch);
+  }
+
+  private syncPlanetSpawnedEntities(): void {
+    this.blankVisibleVehicles.clear();
+    this.blankVisibleHorses.clear();
+    if (!this.isBlankPlanet()) return;
+    for (const sv of getBlankVehicleSpawns()) {
+      if (!this.vehicles.some((v) => v.id === sv.id)) {
+        this.vehicles.push(new VehicleModel(this.physics, sv.id, sv.presetId, sv.x, sv.z, sv.yaw));
+      }
+      this.blankVisibleVehicles.add(sv.id);
+    }
+    for (const sh of getBlankHorseSpawns()) {
+      const horse = this.horses.find((h) => h.id === sh.id) ?? this.horses[0];
+      if (horse) {
+        horse.placeAt(sh.x, sh.z, sh.yaw);
+        this.blankVisibleHorses.add(horse.id);
+      }
+    }
+    this.refreshTrafficObstacles();
+  }
+
+  public applyAiOpsJson(raw: string, force = false): import('../creator/AiPatchExporter.ts').AiOpsApplyResult {
+    const px = this.creatorDetached ? this.creatorCamPos.x : this.explorer.state.x;
+    const py = this.creatorDetached ? this.creatorCamPos.y : this.explorer.state.y;
+    const pz = this.creatorDetached ? this.creatorCamPos.z : this.explorer.state.z;
+    const ts = sampleTerrain(px, pz);
+    const pInfo = { x: px, y: py, z: pz, yaw: this.cameraRig.yaw, surface: ts.surface, zoneId: ts.zoneId };
+    const res = this.creator.applyAiOpsJson(raw, sampleBaseTerrainHeight, sampleTerrainHeight, pInfo, this.timeCtrl.timeHours, {
+      onPlanetMutated: (reloadAll) => {
+        const p = this.creator.getActivePlanet();
+        this.physics.setGravity(p.gravityY);
+        this.physics.setEarthStructuresEnabled(!p.blankBase);
+        if (reloadAll) {
+          this.syncPlanetSpawnedEntities();
+          this.chunkStreamer.reloadAllLoadedChunks();
+        }
+        this.events.emit('terrain:reset', undefined);
+      },
+      onSetTimeHours: (h) => this.setTimeHours(h),
+      onSpawnOp: (op) => {
+        const n = applyAiSpawnToWorld(op, {
+          isBlank: this.isBlankPlanet(),
+          playerX: px, playerZ: pz,
+          physics: this.physics, vehicles: this.vehicles, horses: this.horses,
+          customSpawns: this.customSpawns,
+          blankVisibleHorses: this.blankVisibleHorses,
+          blankVisibleVehicles: this.blankVisibleVehicles,
+          nextSeq: () => this.spawnCounter++
+        });
+        if (n > 0) this.refreshTrafficObstacles();
+        return n;
+      },
+      onClearSpawns: () => {
+        this.blankVisibleHorses.clear();
+        this.blankVisibleVehicles.clear();
+      },
+      onDirtyRect: (minX, minZ, maxX, maxZ) => {
+        this.chunkStreamer.refreshChunksInRect(minX, minZ, maxX, maxZ, true);
+        this.events.emit('terrain:dirty', { minX, minZ, maxX, maxZ });
+      }
+    }, force);
+    if (res.ok && !res.askResultJson && res.focusPos) {
+      const fx = Math.max(-2030, Math.min(2030, res.focusPos.x));
+      const fz = Math.max(-2030, Math.min(2030, res.focusPos.z));
+      if (Math.hypot(fx - px, fz - pz) > (res.explicitFocus ? 10 : 45)) {
+        this.teleportTo(fx, fz);
+        if (this.creatorDetached) {
+          const gy = sampleWorldGroundHeight(fx, fz);
+          this.creatorCamPos.x = fx;
+          this.creatorCamPos.y = Math.max(gy + 22, 8);
+          this.creatorCamPos.z = Math.min(2035, fz + 30);
+          this.creatorVel.x = 0; this.creatorVel.y = 0; this.creatorVel.z = 0;
+          this.cameraRig.yaw = 0; this.cameraRig.pitch = -0.48;
+        }
+        this.events.emit('terrain:reset', undefined);
+        return { ...res, teleportedTo: [Math.round(fx), Math.round(fz)] };
+      }
+    }
+    return res;
+  }
+
+  public undoCreator(): boolean {
+    const ok = this.creator.commands.undo();
+    if (ok) {
+      this.physics.setGravity(this.creator.getActivePlanet().gravityY);
+      this.chunkStreamer.reloadAllLoadedChunks();
+      this.events.emit('terrain:reset', undefined);
+    }
+    return ok;
+  }
+
+  public redoCreator(): boolean {
+    const ok = this.creator.commands.redo();
+    if (ok) {
+      this.physics.setGravity(this.creator.getActivePlanet().gravityY);
+      this.chunkStreamer.reloadAllLoadedChunks();
+      this.events.emit('terrain:reset', undefined);
+    }
+    return ok;
   }
 
   public cycleTimeOfDay(): TimeOfDay {
@@ -149,6 +546,11 @@ export class WorldModel {
     return this.explorer.toggleFly();
   }
 
+  public teleportTo(x: number, z: number): void {
+    const pos = teleportExplorerOp(this.mountState, this.helicopter, this.horses, this.explorer, this.cameraRig, x, z);
+    this.chunkStreamer.sync(pos.x, pos.z, true);
+  }
+
   public getCustomSpawns(): CustomSpawnsData {
     return {
       vehicles: [...this.customSpawns.vehicles],
@@ -158,8 +560,14 @@ export class WorldModel {
   }
 
   public spawnVehicleInFront(presetId: CarPresetId): void {
-    const s = this.explorer.state;
-    spawnVehicleOp(this.physics, this.vehicles, this.customSpawns, presetId, s.x, s.y, s.z, this.cameraRig.yaw, this.spawnCounter++);
+    const ax = this.creatorDetached ? this.creatorCamPos.x : this.explorer.state.x;
+    const ay = this.creatorDetached ? sampleWorldGroundHeight(ax, this.creatorCamPos.z) : this.explorer.state.y;
+    const az = this.creatorDetached ? this.creatorCamPos.z : this.explorer.state.z;
+    const prevCount = this.vehicles.length;
+    spawnVehicleOp(this.physics, this.vehicles, this.customSpawns, presetId, ax, ay, az, this.cameraRig.yaw, this.spawnCounter++);
+    if (this.isBlankPlanet() && this.vehicles.length > prevCount) {
+      this.blankVisibleVehicles.add(this.vehicles[this.vehicles.length - 1].id);
+    }
     this.refreshTrafficObstacles();
   }
 
@@ -170,16 +578,37 @@ export class WorldModel {
   }
 
   public summonHorseInFront(): void {
-    const s = this.explorer.state;
-    summonHorseOp(this.horses, this.customSpawns, s.x, s.y, s.z, this.cameraRig.yaw);
+    const ax = this.creatorDetached ? this.creatorCamPos.x : this.explorer.state.x;
+    const az = this.creatorDetached ? this.creatorCamPos.z : this.explorer.state.z;
+    const ay = this.creatorDetached ? sampleWorldGroundHeight(ax, az) : this.explorer.state.y;
+    summonHorseOp(this.horses, this.customSpawns, ax, ay, az, this.cameraRig.yaw);
+    if (this.isBlankPlanet()) {
+      const target = this.horses.find((h) => Math.hypot(h.x - ax, h.z - az) < 12) ?? this.horses[0];
+      if (target) this.blankVisibleHorses.add(target.id);
+    }
   }
 
   public spawnAnimalInFront(kind: SpawnableAnimalKind): void {
-    const s = this.explorer.state;
-    spawnAnimalOp(this.customSpawns, kind, s.x, s.y, s.z, this.cameraRig.yaw, this.spawnCounter++);
+    const ax = this.creatorDetached ? this.creatorCamPos.x : this.explorer.state.x;
+    const az = this.creatorDetached ? this.creatorCamPos.z : this.explorer.state.z;
+    const ay = this.creatorDetached ? sampleWorldGroundHeight(ax, az) : this.explorer.state.y;
+    if (this.isBlankPlanet()) {
+      addBlankAnimalSpawn(
+        `blank_ani_${Date.now()}_${this.spawnCounter++}`, kind,
+        ax - Math.sin(this.cameraRig.yaw) * 4.5, az - Math.cos(this.cameraRig.yaw) * 4.5, this.cameraRig.yaw + Math.PI
+      );
+      this.creator.saveNow();
+      return;
+    }
+    spawnAnimalOp(this.customSpawns, kind, ax, ay, az, this.cameraRig.yaw, this.spawnCounter++);
   }
 
   public removeCustomAnimal(id: string): void {
+    if (this.isBlankPlanet()) {
+      removeBlankAnimalSpawn(id);
+      this.creator.saveNow();
+      return;
+    }
     this.customSpawns.animals = this.customSpawns.animals.filter((a) => a.id !== id);
     saveCustomSpawns(this.customSpawns);
   }
@@ -250,9 +679,12 @@ export class WorldModel {
     }
     this.helicopter.tick(this.mountState.inHeli ? { forward: input.moveForward, yawInput: input.moveRight, collective: input.moveUp, boost: input.sprint } : idleHeli, dt);
     const hIn = { forward: input.moveForward, steer: input.moveRight, sprint: input.sprint, jump: input.jump };
-    this.horseShelter.update(this.horses, this.explorer.state.x, this.explorer.state.z, this.crowdBudget, dt);
+    const isBlank = this.creator.getActivePlanet().blankBase;
+    if (!isBlank) {
+      this.horseShelter.update(this.horses, this.explorer.state.x, this.explorer.state.z, this.crowdBudget, dt);
+    }
     for (const h of this.horses) {
-      const shelterTarget = h === activeHorse ? null : this.horseShelter.stepAndGetTarget(h, dt);
+      const shelterTarget = isBlank || h === activeHorse ? null : this.horseShelter.stepAndGetTarget(h, dt);
       h.tick(h === activeHorse ? hIn : idleHorse, dt, shelterTarget);
     }
 
@@ -266,6 +698,34 @@ export class WorldModel {
     } else if (activeHorse) {
       this.explorer.setPosition(activeHorse.x, activeHorse.y, activeHorse.z);
       this.cameraRig.updateHorseChase(activeHorse.yaw, activeHorse.getSnapshot().speedMs, dt);
+    } else if (this.creatorDetached) {
+      const spd = (this.cameraRig.spaceViewActive ? 260 : 22) * (input.sprint ? 2.4 : 1.0);
+      const cy = Math.cos(this.cameraRig.pitch);
+      const fx = -Math.sin(this.cameraRig.yaw) * cy;
+      const fy = Math.sin(this.cameraRig.pitch);
+      const fz = -Math.cos(this.cameraRig.yaw) * cy;
+      const rx = Math.cos(this.cameraRig.yaw);
+      const rz = -Math.sin(this.cameraRig.yaw);
+      const vert = input.moveUp - (input.crouch ? 1 : 0);
+      const tvx = (fx * input.moveForward + rx * input.moveRight) * spd;
+      const tvy = (fy * input.moveForward + vert) * spd;
+      const tvz = (fz * input.moveForward + rz * input.moveRight) * spd;
+      const dampA = 1 - Math.exp(-14 * dt);
+      this.creatorVel.x += (tvx - this.creatorVel.x) * dampA;
+      this.creatorVel.y += (tvy - this.creatorVel.y) * dampA;
+      this.creatorVel.z += (tvz - this.creatorVel.z) * dampA;
+      this.creatorCamPos.x += this.creatorVel.x * dt;
+      this.creatorCamPos.y += this.creatorVel.y * dt;
+      this.creatorCamPos.z += this.creatorVel.z * dt;
+      const lim = this.cameraRig.spaceViewActive ? 9000 : 2040;
+      this.creatorCamPos.x = Math.max(-lim, Math.min(lim, this.creatorCamPos.x));
+      this.creatorCamPos.z = Math.max(-lim, Math.min(lim, this.creatorCamPos.z));
+      if (!this.cameraRig.spaceViewActive) {
+        const gY = sampleWorldGroundHeight(this.creatorCamPos.x, this.creatorCamPos.z);
+        this.creatorCamPos.y = Math.max(gY + 1.5, Math.min(900, this.creatorCamPos.y));
+      } else {
+        this.creatorCamPos.y = Math.max(40, Math.min(6000, this.creatorCamPos.y));
+      }
     } else {
       Object.assign(this.explorerInputScratch, input);
       this.explorerInputScratch.yaw = this.cameraRig.yaw;
@@ -277,7 +737,7 @@ export class WorldModel {
     if (this.timeCtrl.tick(dt)) this.events.emit('time:changed', this.timeCtrl.bucket);
     const mountKind = active ? 'car' : this.mountState.inHeli ? 'heli' : activeHorse ? 'horse' : 'foot';
     this.crowdAccumDt += dt;
-    if (stepCrowd) {
+    if (stepCrowd && !isBlank) {
       const crowdDt = Math.min(0.06, this.crowdAccumDt);
       this.crowdAccumDt = 0;
       this.carrotBehavior.tick(crowdDt, mountKind, this.explorer.state, this.horses);
@@ -307,28 +767,73 @@ export class WorldModel {
         }
       }
       this.npcCarsSnap = trafficRes.cars;
-      this.npcHumansSnap = trafficRes.humans;
+      if (hasBlankNpcs()) {
+        tickBlankNpcs(crowdDt, sampleTerrainHeight);
+        this.mergedNpcsScratch.length = 0;
+        for (let i = 0; i < trafficRes.humans.length; i++) this.mergedNpcsScratch.push(trafficRes.humans[i]);
+        const customN = getBlankNpcSnapshots();
+        for (let i = 0; i < customN.length; i++) this.mergedNpcsScratch.push(customN[i]);
+        this.npcHumansSnap = this.mergedNpcsScratch;
+      } else {
+        this.npcHumansSnap = trafficRes.humans;
+      }
       this.npcCarrotSnap = carrotSnap ?? trafficRes.npcCarrot;
       this.broomSnap = trafficRes.broom;
       this.explorerEnv.npcCars = this.npcCarsSnap;
       this.explorerEnv.ranchAnimals = ranchSnaps;
       this.explorerEnv.zooAnimals = zooSnaps;
     }
-    this.chunkStreamer.sync(this.explorer.state.x, this.explorer.state.z, false);
+    if (isBlank) {
+      if (stepCrowd && hasBlankNpcs()) {
+        const crowdDt = Math.min(0.06, this.crowdAccumDt);
+        this.crowdAccumDt = 0;
+        tickBlankNpcs(crowdDt, sampleTerrainHeight);
+      }
+      this.npcCarsSnap = [];
+      this.npcHumansSnap = getBlankNpcSnapshots();
+      this.explorerEnv.npcCars = [];
+      this.explorerEnv.ranchAnimals = [];
+      this.explorerEnv.zooAnimals = [];
+    }
+    const streamX = this.creatorDetached ? this.creatorCamPos.x : this.explorer.state.x;
+    const streamZ = this.creatorDetached ? this.creatorCamPos.z : this.explorer.state.z;
+    this.chunkStreamer.sync(streamX, streamZ, false);
   }
 
   public getSnapshot(): WorldSnapshot {
+    const isBlank = this.creator.getActivePlanet().blankBase;
     const mountKind = this.mountState.activeCarId ? 'car' : this.mountState.inHeli ? 'heli' : this.mountState.activeHorseId ? 'horse' : 'foot';
-    const nearFeed = this.carrotBehavior.canManualFeed(mountKind, this.explorer.state, this.horses);
+    const nearFeed = isBlank ? false : this.carrotBehavior.canManualFeed(mountKind, this.explorer.state, this.horses);
+    const visVehicles = isBlank
+      ? this.vehicles.filter((v) => this.blankVisibleVehicles.has(v.id) || v.id === this.mountState.activeCarId)
+      : this.vehicles;
+    const visHorses = isBlank
+      ? (this.horseSnapsCache.length > 0 ? this.horseSnapsCache : this.horses.map((h) => h.getSnapshot())).filter(
+          (h) => this.blankVisibleHorses.has(h.id) || h.id === this.mountState.activeHorseId
+        )
+      : (this.horseSnapsCache.length > 0 ? this.horseSnapsCache : undefined);
+    const visVehSnaps = isBlank ? visVehicles.map((v) => v.getSnapshot()) : this.vehicleSnapsCache;
     return buildWorldSnapshot(
-      this.explorer, this.vehicles, this.helicopter, this.horses,
+      this.explorer, visVehicles, this.helicopter, this.horses,
       this.mountState, this.cameraRig, this.timeCtrl,
       this.thirdPersonFoot, this.playerSkinId,
-      this.npcCarsSnap, this.npcHumansSnap, this.customSpawns.animals,
-      this.npcCarrotSnap, this.carrotBehavior.getTossPulse(), nearFeed,
-      this.lastStepDt, this.wasteTracker.getSnapshots(), this.stableHerd.getSnapshots(),
-      this.horseSnapsCache.length > 0 ? this.horseSnapsCache : undefined, this.broomSnap, this.zooHerd.getSnapshots(),
-      this.vehicleSnapsCache
+      this.npcCarsSnap, this.npcHumansSnap, isBlank ? getBlankAnimalSpawns() : this.customSpawns.animals,
+      isBlank ? null : this.npcCarrotSnap, this.carrotBehavior.getTossPulse(), nearFeed,
+      this.lastStepDt, isBlank ? [] : this.wasteTracker.getSnapshots(), isBlank ? [] : this.stableHerd.getSnapshots(),
+      visHorses, this.broomSnap,
+      isBlank ? [] : this.zooHerd.getSnapshots(),
+      visVehSnaps,
+      this.creator.getActivePlanet().id,
+      isBlank,
+      this.creator.getActivePlanet().gravityY,
+      this.creator.getPlanets().filter((p) => p.id !== this.creator.getActivePlanet().id),
+      this.creatorDetached ? this.creatorCamPos : undefined,
+      this.cameraRig.spaceViewActive,
+      this.creator.getActivePlanet(),
+      this.creator.getPlanets(),
+      getActiveCreatorWaterRev(),
+      this.focusedSpacePlanetId,
+      this.creator.getDefaultStudioPlanetId()
     );
   }
 

@@ -129,7 +129,7 @@ export class WildlifeManager {
         startPos = new THREE.Vector3(entry.homeX, groundFn(entry.homeX, entry.homeZ) + 5.2, entry.homeZ);
       }
     } else if (entry.role === 'swimmer') {
-      startPos = new THREE.Vector3(entry.homeX, -0.95, entry.homeZ);
+      startPos = new THREE.Vector3(entry.homeX, -1.65, entry.homeZ);
     } else if (entry.generation > 1) {
       const ang = entry.seed * 0.7;
       const rad = LAKE_CENTER.waterRadius + 18 + (entry.seed % 16);
@@ -267,6 +267,14 @@ export class WildlifeManager {
     this.syncCustomAnimals(snap.customAnimals, snap, dt, frustum);
   }
 
+  public updateCustomOnly(snap: WorldSnapshot, dt: number, frustum?: THREE.Frustum): void {
+    for (let i = 0; i < this.entries.length; i++) {
+      const a = this.entries[i].animal;
+      if (a) a.object.visible = false;
+    }
+    this.syncCustomAnimals(snap.customAnimals, snap, dt, frustum);
+  }
+
   private syncCustomAnimals(customs: readonly SavedAnimalSpawn[], snap: WorldSnapshot, dt: number, frustum?: THREE.Frustum): void {
     this.keepCustomIds.clear();
     for (let i = 0; i < customs.length; i++) this.keepCustomIds.add(customs[i].id);
@@ -287,7 +295,8 @@ export class WildlifeManager {
         const role = sp.kind === 'eagle' || sp.kind === 'crow' || sp.kind === 'chicken' ? 'bird' : sp.kind === 'frog' ? 'amphibian' : 'domestic';
         entry = createManagedEntry({ id: sp.id, zone: 'stable', role, kind: sp.kind, variant: 'default', seed: sp.id.length * 31, x: sp.x, z: sp.z, radius: 5.5 });
         this.customEntries.set(sp.id, entry);
-        const groundFn = (x: number, z: number): number => sampleWorldGroundHeight(x, z);
+        const useBlank = snap.blankPlanet;
+        const groundFn = (x: number, z: number): number => useBlank ? sampleTerrain(x, z).height : sampleWorldGroundHeight(x, z);
         void createAnimal(sp.kind, {
           seed: entry.seed,
           quality: this.isMobile ? 'crowd' : 'low',
@@ -302,6 +311,10 @@ export class WildlifeManager {
             return;
           }
           entry!.animal = animal;
+          entry!.meshes.length = 0;
+          animal.object.traverse((o) => {
+            if (o instanceof THREE.Mesh) { o.frustumCulled = false; entry!.meshes.push(o); }
+          });
           this.group.add(animal.object);
           this.onAttachCsm?.(animal.object);
         }).catch(() => this.customLoading.delete(sp.id));
@@ -312,8 +325,8 @@ export class WildlifeManager {
       const inView = d <= 75 && (!frustum || d <= 16 || frustum.intersectsSphere(this.cullSphere.set(this.cullSphere.center.set(p.x, p.y + 0.9, p.z), 2.0)));
       entry.animal.object.visible = inView;
       if (!inView) continue;
-      entry.target.y = sampleWorldGroundHeight(p.x, p.z, p.y);
-      tickCustomRoamAnimal(entry, dt);
+      entry.target.y = snap.blankPlanet ? sampleTerrain(p.x, p.z).height : sampleWorldGroundHeight(p.x, p.z, p.y);
+      tickCustomRoamAnimal(entry, dt, snap.blankPlanet);
     }
   }
 

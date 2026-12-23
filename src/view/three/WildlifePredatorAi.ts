@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { sampleTerrainHeight } from '../../model/world/TerrainSampler.ts';
-import { LAKE_CENTER } from './WildlifePerches.ts';
+import { LAKE_CENTER, steerPointOutsideWater } from './WildlifePerches.ts';
 import { playSafe, type ManagedAnimal } from './WildlifeTypes.ts';
 
 const tmpLook = new THREE.Vector3();
@@ -45,16 +44,8 @@ export function resolvePredatorStrike(pred: ManagedAnimal, wildList: readonly Ma
   }
 }
 
-export function steerAroundLake(fx: number, fz: number): [number, number] {
-  const dLake = Math.hypot(fx - LAKE_CENTER.x, fz - LAKE_CENTER.z);
-  if (dLake < LAKE_CENTER.waterRadius + 3.0) {
-    const inv = 1 / Math.max(1, dLake);
-    return [
-      LAKE_CENTER.x + (fx - LAKE_CENTER.x) * inv * (LAKE_CENTER.waterRadius + 7),
-      LAKE_CENTER.z + (fz - LAKE_CENTER.z) * inv * (LAKE_CENTER.waterRadius + 7)
-    ];
-  }
-  return [fx, fz];
+export function steerAroundLake(fromX: number, fromZ: number, fx: number, fz: number, out: THREE.Vector3): void {
+  steerPointOutsideWater(fromX, fromZ, fx, fz, out, 3.6);
 }
 
 function findNearestCarcass(pos: THREE.Vector3, wildList: readonly ManagedAnimal[], maxDist: number): ManagedAnimal | null {
@@ -81,7 +72,8 @@ export function tickPredatorAi(c: ManagedAnimal, wildList: readonly ManagedAnima
       a.lookAt(carcass.animal.position);
       playSafe(a, 'eat');
     } else {
-      a.moveTo(carcass.animal.position, { speed: a.gears.trot ?? a.gears.walk ?? 3.6 });
+      steerPointOutsideWater(a.position.x, a.position.z, carcass.animal.position.x, carcass.animal.position.z, c.target);
+      a.moveTo(c.target, { speed: a.gears.trot ?? a.gears.walk ?? 3.6 });
     }
     a.update(dt);
     return true;
@@ -108,7 +100,8 @@ export function tickPredatorAi(c: ManagedAnimal, wildList: readonly ManagedAnima
       } else {
         c.behaviorState = bestD > 26 ? 'stalk' : 'chase';
         const spd = bestD > 26 ? (a.gears.trot ?? a.gears.walk ?? 3.4) : (a.gears.run ?? a.gears.gallop ?? 8.2);
-        a.moveTo(prey.animal.position, { speed: spd });
+        steerPointOutsideWater(a.position.x, a.position.z, prey.animal.position.x, prey.animal.position.z, c.target);
+        a.moveTo(c.target, { speed: spd });
       }
       a.update(dt);
       return true;
@@ -129,7 +122,8 @@ export function lookAtLakeAndDrink(c: ManagedAnimal, dt: number): void {
     a.lookAt(tmpLook);
     playSafe(a, 'drink');
   } else {
-    a.moveTo(c.target, { speed: a.gears.walk ?? 2.3 });
+    steerPointOutsideWater(a.position.x, a.position.z, c.target.x, c.target.z, tmpLook, 0.2);
+    a.moveTo(tmpLook, { speed: a.gears.walk ?? 2.3 });
   }
   a.update(dt);
 }
@@ -138,11 +132,11 @@ export function roamWildPerimeter(c: ManagedAnimal, dt: number): void {
   const a = c.animal;
   if (!a) return;
   c.behaviorState = 'idle';
-  const ang = c.phase * 1.2;
-  const rad = LAKE_CENTER.waterRadius + 10 + (c.seed % 4) * 9;
-  const mx = LAKE_CENTER.x + Math.cos(ang) * rad;
-  const mz = LAKE_CENTER.z + Math.sin(ang) * rad;
-  c.target.set(mx, sampleTerrainHeight(mx, mz), mz);
+  const curAng = Math.atan2(a.position.z - LAKE_CENTER.z, a.position.x - LAKE_CENTER.x);
+  const dir = c.seed % 2 === 0 ? 1 : -1;
+  const ang = curAng + dir * (0.35 + (c.seed % 3) * 0.14);
+  const rad = LAKE_CENTER.waterRadius + 8 + (c.seed % 4) * 7;
+  steerPointOutsideWater(a.position.x, a.position.z, LAKE_CENTER.x + Math.cos(ang) * rad, LAKE_CENTER.z + Math.sin(ang) * rad, c.target);
   a.moveTo(c.target, { speed: a.gears.walk ?? 2.3 });
   c.timer = 4.0 + (c.seed % 4);
   a.update(dt);

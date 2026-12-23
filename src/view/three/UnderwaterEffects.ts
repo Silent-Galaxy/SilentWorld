@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { isMobileDevice } from '../../core/GameSettingsDefaults.ts';
 import type { WorldSnapshot } from '../../model/world/WorldModel.ts';
 import type { SkyAtmosphere } from './SkyAtmosphere.ts';
-import { buildBubbleSpriteCanvas, buildUnderwaterGlowCanvas } from './WaterProceduralTextures.ts';
+import { getSharedBubbleSpriteTex } from './WaterBubblesSystem.ts';
+import { buildUnderwaterGlowCanvas } from './WaterProceduralTextures.ts';
 
 const POINT_VERT = `
 attribute float aSize;
@@ -105,7 +106,6 @@ function createLayer(
 }
 
 export class UnderwaterEffects {
-  private readonly bubbleTex: THREE.CanvasTexture;
   private readonly glowTex: THREE.CanvasTexture;
   private readonly bubbles: PointLayer;
   private readonly plume: PointLayer;
@@ -113,9 +113,8 @@ export class UnderwaterEffects {
 
   constructor(scene: THREE.Scene) {
     const mobile = isMobileDevice();
-    this.bubbleTex = new THREE.CanvasTexture(buildBubbleSpriteCanvas());
     this.glowTex = new THREE.CanvasTexture(buildUnderwaterGlowCanvas());
-    this.bubbles = createLayer(scene, mobile ? 120 : 240, this.bubbleTex, false, false);
+    this.bubbles = createLayer(scene, mobile ? 120 : 240, getSharedBubbleSpriteTex(), false, false);
     this.plume = createLayer(scene, mobile ? 55 : 110, this.glowTex, true, true);
   }
 
@@ -129,23 +128,24 @@ export class UnderwaterEffects {
 
     this.clock += dt;
     const isMarsh = snap.waterKind === 'marsh';
-    this.bubbles.mat.uniforms.uColor.value.setHex(isMarsh ? 0xa3b875 : 0xe4faff);
-    this.bubbles.mat.uniforms.uOpacity.value = isMarsh ? 0.65 : 0.94;
-    this.plume.mat.uniforms.uColor.value.setHex(isMarsh ? 0x627c3d : 0x9aeaff);
-    this.plume.mat.uniforms.uOpacity.value = isMarsh ? 0.22 : 0.68;
+    const isStream = snap.waterKind === 'stream';
+    const surfaceFade = Math.min(1, Math.max(0.15, (subDepth - 0.01) / 0.14));
+    this.bubbles.mat.uniforms.uColor.value.setHex(isMarsh ? 0xa3b875 : isStream ? 0xeafcff : 0xe4faff);
+    this.bubbles.mat.uniforms.uOpacity.value = (isMarsh ? 0.65 : 0.94) * surfaceFade;
+    this.plume.mat.uniforms.uColor.value.setHex(isMarsh ? 0x627c3d : isStream ? 0xaef2ff : 0x9aeaff);
+    this.plume.mat.uniforms.uOpacity.value = (isMarsh ? 0.22 : 0.68) * surfaceFade;
 
     const bArr = this.bubbles.posAttr.array as Float32Array;
-    const rise = isMarsh ? 0.28 : 0.78;
+    const rise = isMarsh ? 0.28 : isStream ? 1.1 : 0.78;
+    const maxRelY = Math.min(3.2, snap.waterSurfaceY - snap.camY - 0.05);
     for (let i = 0; i < this.bubbles.count; i++) {
       const k = i * 3;
       this.bubbles.seeds[k + 1] += rise * dt;
-      if (this.bubbles.seeds[k + 1] > 3.2) this.bubbles.seeds[k + 1] = -3.2;
-      const ox = this.bubbles.seeds[k];
-      const oy = this.bubbles.seeds[k + 1];
-      const oz = this.bubbles.seeds[k + 2];
-      bArr[k] = snap.camX + ox + Math.sin(this.clock * 1.9 + i) * 0.14;
-      bArr[k + 1] = Math.min(snap.waterSurfaceY - 0.04, snap.camY + oy);
-      bArr[k + 2] = snap.camZ + oz + Math.cos(this.clock * 1.7 + i) * 0.14;
+      if (this.bubbles.seeds[k + 1] > maxRelY) this.bubbles.seeds[k + 1] = -3.2 + (i % 7) * 0.25;
+      const by = snap.camY + this.bubbles.seeds[k + 1];
+      bArr[k] = snap.camX + this.bubbles.seeds[k] + Math.sin(this.clock * 1.9 + i) * 0.14;
+      bArr[k + 1] = by < snap.waterSurfaceY - 0.04 ? by : snap.camY - 99;
+      bArr[k + 2] = snap.camZ + this.bubbles.seeds[k + 2] + Math.cos(this.clock * 1.7 + i) * 0.14;
     }
     this.bubbles.posAttr.needsUpdate = true;
 
@@ -165,7 +165,6 @@ export class UnderwaterEffects {
       l.geo.dispose();
       l.mat.dispose();
     }
-    this.bubbleTex.dispose();
     this.glowTex.dispose();
   }
 }

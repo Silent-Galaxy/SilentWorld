@@ -33,6 +33,10 @@ export const EN_LOCALE: LocaleDict = {
   mapResetView: 'Reset View',
   mapGoClose: 'Go & Close [M]',
   mapLineOn: 'Line: ON',
+  mapTeleportBtn: '⚡ Teleport',
+  mapTeleportToast: 'Teleported to destination!',
+  mapElevLabel: 'Elev',
+  mapDepthLabel: 'Depth',
   mapLineOff: 'Line: OFF',
   mapFlyBtn: 'Fly [F]',
   mapFlyActive: 'Flying [F]',
@@ -72,6 +76,7 @@ export const EN_LOCALE: LocaleDict = {
   viewDistance: 'View Distance (m)',
   chunkRadius: 'Chunk Stream Radius',
   bloomEnabled: 'Bloom Glow',
+  waterReflection: 'Water Reflections (Lakes & Marsh)',
   fsrSharpen: 'FSR-CAS Upscale Sharpen',
   sharpenStrength: 'CAS Sharpness',
   adaptiveRes: 'Auto Dynamic Resolution (FPS)',
@@ -108,7 +113,7 @@ export const EN_LOCALE: LocaleDict = {
     interact: 'Action', camera: 'Camera', fly: 'Fly', lights: 'Lights'
   },
   controlsHints: {
-    foot: 'WASD Move | Shift Sprint | C/Ctrl Crouch | M Map | F Fly | H Feed Horse | B Spawn | E Action | V Cam | Esc Settings',
+    foot: 'WASD Move | Shift Sprint | C Crouch | Q Dive | M Map | F Fly | H Feed Horse | B Spawn | E Action | V Cam | Esc Settings',
     fly: 'WASD Fly | Space Ascend | Q Descend | Shift Boost | F Exit Fly | V Cam | T Time',
     car: 'W/S Gas & Brake | A/D Steer | Space Handbrake | M Map | H Lights | G Handling | V Cam | R Recover | E Exit',
     horse: 'W/S Ride | A/D Steer | Shift Gallop | Space Jump | M Map | V Cam | R Recover | E Dismount',

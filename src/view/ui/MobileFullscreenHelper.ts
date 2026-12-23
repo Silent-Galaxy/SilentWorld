@@ -18,6 +18,7 @@ export class MobileFullscreenController {
   private userExitedFs = false;
   private wasFs = false;
   private bannerDismissed = false;
+  private lastAttemptMs = 0;
 
   constructor(container: HTMLElement, private readonly langMgr: LanguageManager) {
     if (!this.isMobile) return;
@@ -38,8 +39,8 @@ export class MobileFullscreenController {
     });
     container.appendChild(this.banner);
 
-    document.addEventListener('pointerdown', this.onFirstGesture, { capture: true, passive: true });
     document.addEventListener('touchend', this.onFirstGesture, { capture: true, passive: true });
+    document.addEventListener('click', this.onFirstGesture, { capture: true, passive: true });
     document.addEventListener('fullscreenchange', this.onFsChange);
     document.addEventListener('webkitfullscreenchange', this.onFsChange);
     window.addEventListener('resize', this.syncBanner);
@@ -63,7 +64,8 @@ export class MobileFullscreenController {
       const ori = screen.orientation as OrientLock | undefined;
       void ori?.lock?.('landscape').catch(() => ori?.lock?.('landscape-primary').catch(() => undefined));
       window.scrollTo(0, 1);
-      window.setTimeout(() => window.dispatchEvent(new Event('resize')), 120);
+      window.setTimeout(() => window.dispatchEvent(new Event('resize')), 90);
+      window.setTimeout(() => window.dispatchEvent(new Event('resize')), 280);
       this.syncBanner();
     };
     try {
@@ -97,6 +99,9 @@ export class MobileFullscreenController {
 
   private readonly onFirstGesture = (): void => {
     if (!this.isMobile || this.userExitedFs || this.isFullscreen()) return;
+    const now = performance.now();
+    if (now - this.lastAttemptMs < 600) return;
+    this.lastAttemptMs = now;
     this.requestFullscreenLandscape();
   };
 
@@ -109,7 +114,8 @@ export class MobileFullscreenController {
       void ori?.lock?.('landscape').catch(() => undefined);
     }
     window.dispatchEvent(new Event('resize'));
-    window.setTimeout(() => window.dispatchEvent(new Event('resize')), 140);
+    window.setTimeout(() => window.dispatchEvent(new Event('resize')), 120);
+    window.setTimeout(() => window.dispatchEvent(new Event('resize')), 300);
     this.syncBanner();
   };
 
@@ -127,8 +133,8 @@ export class MobileFullscreenController {
 
   public dispose(): void {
     if (!this.isMobile) return;
-    document.removeEventListener('pointerdown', this.onFirstGesture, true);
     document.removeEventListener('touchend', this.onFirstGesture, true);
+    document.removeEventListener('click', this.onFirstGesture, true);
     document.removeEventListener('fullscreenchange', this.onFsChange);
     document.removeEventListener('webkitfullscreenchange', this.onFsChange);
     window.removeEventListener('resize', this.syncBanner);

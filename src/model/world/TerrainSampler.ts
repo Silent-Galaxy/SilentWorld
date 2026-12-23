@@ -1,8 +1,16 @@
 import { smoothstep } from '../../core/MathUtils.ts';
 import { ALPINE_MARSH, sampleAlpineMountain } from './AlpineMountainData.ts';
+import { isUnderWaterwayBridge, sampleWaterwayTerrain } from './WaterwayLayout.ts';
 import { fbm2D } from './Noise2D.ts';
 import { WORLD_CONFIG, type SurfaceType } from './WorldConfig.ts';
 import { ROAD_SEGMENTS, SURFACE_ZONES, type SurfaceZone } from './data/SurfaceZones.ts';
+import {
+  applyCreatorTerrainOverrides,
+  getActivePlanetPreset,
+  isBlankPlanetActive,
+  sampleActivePlanetBaseOnly,
+  type TerrainOverrideResult
+} from '../creator/CreatorWorldState.ts';
 
 const ROAD_BOUNDS = ROAD_SEGMENTS.map((r) => {
   const pad = r.width * 0.5 + 16;
@@ -13,8 +21,9 @@ const ROAD_BOUNDS = ROAD_SEGMENTS.map((r) => {
 });
 
 const ZONE_BOUNDS = SURFACE_ZONES.map((z) => {
-  const heightSpan = z.surface === 'sand' ? 24 : 16;
-  const feather = z.surface === 'sand' ? 22 : z.surface === 'mud' ? 12 : 1.6;
+  const isOasis = z.id === 'wild_oasis_lake';
+  const heightSpan = isOasis ? 16 : z.surface === 'sand' ? 24 : 16;
+  const feather = isOasis ? 12 : z.surface === 'sand' ? 22 : z.surface === 'mud' ? 12 : 1.6;
   const span = Math.max(heightSpan, feather);
   const hw = (z.shape === 'circle' ? (z.radius ?? 20) : (z.width ?? 20) * 0.5) + span;
   const hd = (z.shape === 'circle' ? (z.radius ?? 20) : (z.depth ?? 20) * 0.5) + span;
@@ -37,14 +46,7 @@ export interface TerrainWeights {
   readonly zoneId: string | null;
 }
 
-export function distanceToSegment2D(
-  px: number,
-  pz: number,
-  x1: number,
-  z1: number,
-  x2: number,
-  z2: number
-): number {
+export function distanceToSegment2D(px: number, pz: number, x1: number, z1: number, x2: number, z2: number): number {
   const vx = x2 - x1;
   const vz = z2 - z1;
   const wx = px - x1;
@@ -68,14 +70,15 @@ function zoneDistance(x: number, z: number, zone: SurfaceZone): number {
 }
 
 
-function closestPointOnSegment2D(
-  px: number,
-  pz: number,
-  x1: number,
-  z1: number,
-  x2: number,
-  z2: number
-): [number, number, number] {
+function sampleOasisBasinHeight(x: number, z: number, r: number, flatY: number, baseH: number): number {
+  if (r >= 58) return baseH;
+  if (r >= 49.5) return -0.35 + (baseH + 0.35) * smoothstep(49.5, 58, r);
+  if (r >= 37) return -1.45 + 1.1 * smoothstep(37, 49.5, r);
+  if (r >= 16) return flatY + (-1.45 - flatY) * smoothstep(16, 37, r);
+  return flatY + Math.sin(x * 0.14) * Math.cos(z * 0.14) * 0.24 * smoothstep(16, 10, r);
+}
+
+function closestPointOnSegment2D(px: number, pz: number, x1: number, z1: number, x2: number, z2: number): [number, number, number] {
   const vx = x2 - x1;
   const vz = z2 - z1;
   const lenSq = vx * vx + vz * vz;
@@ -102,7 +105,38 @@ function sampleMacroHeight(x: number, z: number): number {
   return (rolling + ridges) * urbanMask;
 }
 
+const CREATOR_SCRATCH: TerrainOverrideResult = {
+  height: 0,
+  wGrass: 1,
+  wSand: 0,
+  wMud: 0,
+  wCobble: 0,
+  wConcrete: 0,
+  surface: 'grass',
+  zoneId: null
+};
+
 function evalTerrainCore(x: number, z: number, includeWeights: boolean): TerrainWeights {
+  if (isBlankPlanetActive() && getActivePlanetPreset() !== 'earth_terrain') {
+    CREATOR_SCRATCH.height = 0;
+    CREATOR_SCRATCH.wGrass = 1;
+    CREATOR_SCRATCH.wSand = 0;
+    CREATOR_SCRATCH.wMud = 0;
+    CREATOR_SCRATCH.wCobble = 0;
+    CREATOR_SCRATCH.wConcrete = 0;
+    CREATOR_SCRATCH.surface = 'grass';
+    CREATOR_SCRATCH.zoneId = null;
+    applyCreatorTerrainOverrides(x, z, includeWeights, CREATOR_SCRATCH);
+    return {
+      height: CREATOR_SCRATCH.height,
+      grass: CREATOR_SCRATCH.wGrass,
+      sand: CREATOR_SCRATCH.wSand,
+      mud: CREATOR_SCRATCH.wMud,
+      cobble: CREATOR_SCRATCH.wCobble,
+      surface: CREATOR_SCRATCH.surface,
+      zoneId: CREATOR_SCRATCH.zoneId
+    };
+  }
   const distFromCenter = Math.hypot(x, z);
   const urbanMask = sampleUrbanMask(x, z);
   const detailNoise = urbanMask > 0.0001
@@ -112,13 +146,15 @@ function evalTerrainCore(x: number, z: number, includeWeights: boolean): Terrain
   let height = sampleMacroHeight(x, z) + detailNoise;
   const alpine = sampleAlpineMountain(x, z, height);
   if (alpine.hasOverride) height = alpine.height;
+  const ww = sampleWaterwayTerrain(x, z, height);
+  if (ww.hasOverride) height = ww.height;
   const peakRock = Math.max(smoothstep(18, 32, height) * 0.72, alpine.rockMask, alpine.snowMask * 0.92);
   const isAlpineHigh = height > 20;
   const lakeFade = isAlpineHigh ? 0 : 1 - smoothstep(ALPINE_MARSH.waterY + 0.35, ALPINE_MARSH.waterY + 1.5, height);
   const lakeFactor = alpine.marshMask * lakeFade;
   // Reuse unused sand slot below 20m for the alpine lake beach/bed; above 20m it stores ski snow
-  let wSand = isAlpineHigh ? alpine.skiMask : Math.min(0.92, lakeFactor * 1.25);
-  let wMud = isAlpineHigh ? 0 : Math.min(1 - wSand, Math.max(0, lakeFactor - 0.65) * 0.75);
+  let wSand = isAlpineHigh ? alpine.skiMask : Math.min(0.92, Math.max(lakeFactor * 1.25, ww.waterMask * 0.78));
+  let wMud = isAlpineHigh ? 0 : Math.min(1 - wSand, Math.max(Math.max(0, lakeFactor - 0.65) * 0.75, ww.waterMask * 0.36));
   let wCobble = isAlpineHigh ? alpine.roadMask : 0;
   const alpineExtra = Math.min(1, wSand + wMud + wCobble);
   let wGrass = Math.max(0, (1 - peakRock) * (1 - alpineExtra));
@@ -136,7 +172,13 @@ function evalTerrainCore(x: number, z: number, includeWeights: boolean): Terrain
     if (x < zb.minX || x > zb.maxX || z < zb.minZ || z > zb.maxZ) continue;
     const zone = SURFACE_ZONES[zi];
     const signedDist = zoneDistance(x, z, zone);
-    if (signedDist <= 0) {
+    if (zone.id === 'wild_oasis_lake') {
+      const r = signedDist + (zone.radius ?? 42);
+      if (r < 58) {
+        height = sampleOasisBasinHeight(x, z, r, zone.flattenY, height);
+        if (r <= 50.5) { surface = zone.surface; zoneId = zone.id; }
+      }
+    } else if (signedDist <= 0) {
       height = zone.flattenY;
       surface = zone.surface;
       zoneId = zone.id;
@@ -178,7 +220,8 @@ function evalTerrainCore(x: number, z: number, includeWeights: boolean): Terrain
     }
   }
 
-  if (distFromCenter > 25) {
+  const skipRoadForChannel = isBlankPlanetActive() || ww.isChannel || isUnderWaterwayBridge(x, z);
+  if (distFromCenter > 25 && !skipRoadForChannel) {
     if (minSignedRoad < 16) {
       const roadElev = roadId && roadId !== 'central_ring' ? sampleMacroHeight(roadCenterX, roadCenterZ) : 0;
       if (minSignedRoad <= 0) {
@@ -188,7 +231,7 @@ function evalTerrainCore(x: number, z: number, includeWeights: boolean): Terrain
       } else if (minSignedRoad <= 2.4) {
         height = roadElev + smoothstep(0, 0.55, minSignedRoad) * 0.08;
         surface = 'concrete';
-      } else {
+      } else if (!ww.hasOverride) {
         const blend = smoothstep(2.4, 16, minSignedRoad);
         height = roadElev + 0.08 + (height - (roadElev + 0.08)) * blend;
       }
@@ -197,7 +240,24 @@ function evalTerrainCore(x: number, z: number, includeWeights: boolean): Terrain
     height = smoothstep(25.1, 24.2, distFromCenter) * 0.08;
   }
 
-  return { height, grass: wGrass, sand: wSand, mud: wMud, cobble: wCobble, surface, zoneId };
+  CREATOR_SCRATCH.height = height;
+  CREATOR_SCRATCH.wGrass = wGrass;
+  CREATOR_SCRATCH.wSand = wSand;
+  CREATOR_SCRATCH.wMud = wMud;
+  CREATOR_SCRATCH.wCobble = wCobble;
+  CREATOR_SCRATCH.wConcrete = wConcrete;
+  CREATOR_SCRATCH.surface = surface;
+  CREATOR_SCRATCH.zoneId = zoneId;
+  applyCreatorTerrainOverrides(x, z, includeWeights, CREATOR_SCRATCH);
+  return {
+    height: CREATOR_SCRATCH.height,
+    grass: CREATOR_SCRATCH.wGrass,
+    sand: CREATOR_SCRATCH.wSand,
+    mud: CREATOR_SCRATCH.wMud,
+    cobble: CREATOR_SCRATCH.wCobble,
+    surface: CREATOR_SCRATCH.surface,
+    zoneId: CREATOR_SCRATCH.zoneId
+  };
 }
 
 export function sampleTerrainWeights(x: number, z: number): TerrainWeights {
@@ -206,6 +266,38 @@ export function sampleTerrainWeights(x: number, z: number): TerrainWeights {
 
 export function sampleTerrainHeight(x: number, z: number): number {
   return evalTerrainCore(x, z, false).height;
+}
+
+export function sampleBaseTerrainHeight(x: number, z: number): number {
+  if (isBlankPlanetActive() && getActivePlanetPreset() !== 'earth_terrain') return sampleActivePlanetBaseOnly(x, z);
+  const distFromCenter = Math.hypot(x, z);
+  const urbanMask = sampleUrbanMask(x, z);
+  const detailNoise = urbanMask > 0.0001
+    ? (fbm2D(x * 0.013, z * 0.013, WORLD_CONFIG.seed + 51, 2) - 0.5) * 2.4 * urbanMask
+    : 0;
+  let height = sampleMacroHeight(x, z) + detailNoise;
+  const alpine = sampleAlpineMountain(x, z, height);
+  if (alpine.hasOverride) height = alpine.height;
+  const ww = sampleWaterwayTerrain(x, z, height);
+  if (ww.hasOverride) height = ww.height;
+  for (let zi = 0; zi < SURFACE_ZONES.length; zi++) {
+    const zb = ZONE_BOUNDS[zi];
+    if (x < zb.minX || x > zb.maxX || z < zb.minZ || z > zb.maxZ) continue;
+    const zone = SURFACE_ZONES[zi];
+    const signedDist = zoneDistance(x, z, zone);
+    if (zone.id === 'wild_oasis_lake') {
+      const r = signedDist + (zone.radius ?? 42);
+      if (r < 58) height = sampleOasisBasinHeight(x, z, r, zone.flattenY, height);
+    } else if (signedDist <= 0) {
+      height = zone.flattenY;
+    } else if (signedDist < zb.heightSpan) {
+      height = zone.flattenY + (height - zone.flattenY) * smoothstep(0, zb.heightSpan, signedDist);
+    }
+  }
+  if (distFromCenter <= 25 && distFromCenter > 24.2) {
+    height = smoothstep(25.1, 24.2, distFromCenter) * 0.08;
+  }
+  return height;
 }
 
 export function sampleTerrain(x: number, z: number): TerrainSample {

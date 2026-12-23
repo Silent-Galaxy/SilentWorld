@@ -61,6 +61,7 @@ export function renderSettingsTabHtml(
         <div class="m3-seg-group">${chunkHtml}</div>
       </div>
       ${toggleRow('bloomEnabled', t.bloomEnabled, s.bloomEnabled)}
+      ${toggleRow('waterReflection', t.waterReflection, s.waterReflection)}
       ${toggleRow('fsrSharpen', t.fsrSharpen, s.fsrSharpen)}
       ${sliderRow('sharpenStrength', t.sharpenStrength, `${Math.round(s.sharpenStrength * 100)}%`, 0, 1, 0.05, s.sharpenStrength)}
       ${toggleRow('adaptiveRes', t.adaptiveRes, s.adaptiveRes)}

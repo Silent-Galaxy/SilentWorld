@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeNormalizedGeos } from './DisposableGroup.ts';
 
-export type FishSpeciesKey = 'clownfish' | 'tang' | 'snapper' | 'chromis';
+export type FishSpeciesKey = 'clownfish' | 'tang' | 'snapper' | 'chromis' | 'trout' | 'carp';
 
 export interface SchoolMeshPack {
   readonly geo: THREE.BufferGeometry;
@@ -89,6 +89,10 @@ export function buildFishSpeciesTexture(kind: FishSpeciesKey): THREE.CanvasTextu
     bg.addColorStop(0, '#1e3a8a'); bg.addColorStop(0.5, '#2563eb'); bg.addColorStop(1, '#60a5fa');
   } else if (kind === 'snapper') {
     bg.addColorStop(0, '#e11d48'); bg.addColorStop(0.45, '#f59e0b'); bg.addColorStop(1, '#fef08a');
+  } else if (kind === 'trout') {
+    bg.addColorStop(0, '#36533e'); bg.addColorStop(0.48, '#6f927a'); bg.addColorStop(1, '#e2e8f0');
+  } else if (kind === 'carp') {
+    bg.addColorStop(0, '#854d0e'); bg.addColorStop(0.5, '#d97706'); bg.addColorStop(1, '#fef3c7');
   } else {
     bg.addColorStop(0, '#0f766e'); bg.addColorStop(0.45, '#38bdf8'); bg.addColorStop(1, '#f1f5f9');
   }
@@ -108,6 +112,16 @@ export function buildFishSpeciesTexture(kind: FishSpeciesKey): THREE.CanvasTextu
     ctx.fillStyle = 'rgba(255,255,255,0.45)';
     for (let y = 26; y < 102; y += 16) ctx.fillRect(42, y, 165, 5);
     ctx.fillStyle = '#fb7185'; ctx.fillRect(216, 0, 40, 128);
+  } else if (kind === 'trout') {
+    ctx.fillStyle = 'rgba(224,112,112,0.52)';
+    ctx.fillRect(36, 56, 178, 14);
+    ctx.fillStyle = 'rgba(15,23,42,0.58)';
+    for (let k = 0; k < 22; k++) {
+      ctx.beginPath(); ctx.arc(46 + ((k * 37) % 166), 24 + ((k * 23) % 42), 2.5, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (kind === 'carp') {
+    ctx.fillStyle = 'rgba(120,53,15,0.34)';
+    for (let x = 44; x < 205; x += 16) ctx.fillRect(x, 18, 4, 86);
   } else {
     ctx.fillStyle = 'rgba(255,255,255,0.22)';
     for (let x = 44; x < 210; x += 14) ctx.fillRect(x, 12, 3, 104);

@@ -14,6 +14,7 @@ import { WildlifeManager } from './WildlifeManager.ts';
 import { StableAndLakeView } from './StableAndLakeView.ts';
 import { WardrobeShopView } from './WardrobeShopView.ts';
 import { ZooManager } from './ZooManager.ts';
+import { ScenicWaterwayView } from './ScenicWaterwayView.ts';
 import { ZooView } from './ZooView.ts';
 import { NpcCarViews } from './NpcCarViews.ts';
 import { NpcHumanViews } from './NpcHumanViews.ts';
@@ -144,7 +145,9 @@ export class EntityViewsManager {
       this.heliVisual = createHelicopterVisual(this.assetLoader, this.onAttachCsm);
       this.scene.add(this.heliVisual.group);
     }
-    if (!this.warmupMode && this.isMobile && !snap.heli.occupied && (snap.heli.x - snap.x) ** 2 + (snap.heli.z - snap.z) ** 2 > 13225) {
+    if (snap.blankPlanet && !snap.heli.occupied) {
+      this.heliVisual.group.visible = false;
+    } else if (!this.warmupMode && this.isMobile && !snap.heli.occupied && (snap.heli.x - snap.x) ** 2 + (snap.heli.z - snap.z) ** 2 > 13225) {
       this.heliVisual.group.visible = false;
     } else {
       this.heliVisual.update(snap.heli, dt, frustum);
@@ -175,13 +178,16 @@ export class EntityViewsManager {
     }
     const activeCarSockets = snap.activeVehicle ? this.carVisuals.get(snap.activeVehicle.id)?.getSockets() : undefined;
     const activeHorseSockets = snap.activeHorse ? this.horseVisuals.get(snap.activeHorse.id)?.getSockets() : undefined;
-    this.explorerVisual.update(
-      snap,
-      activeHorseSockets,
-      activeCarSockets,
-      this.heliVisual?.getSockets(),
-      dt
-    );
+    this.explorerVisual.group.visible = !snap.hideExplorerMesh;
+    if (!snap.hideExplorerMesh) {
+      this.explorerVisual.update(
+        snap,
+        activeHorseSockets,
+        activeCarSockets,
+        this.heliVisual?.getSockets(),
+        dt
+      );
+    }
 
     if (!this.footsteps) {
       this.footsteps = new FootstepEffects();
@@ -194,7 +200,8 @@ export class EntityViewsManager {
         new WardrobeShopView(this.textures),
         new MilitaryBaseView(this.textures),
         new AmusementParkView(this.textures, this.palette),
-        new ZooView(this.textures, this.palette, this.onAttachCsm)
+        new ZooView(this.textures, this.palette, this.onAttachCsm),
+        new ScenicWaterwayView(this.textures, this.palette)
       );
       for (const lm of this.landmarks) {
         this.scene.add(lm.group);
@@ -211,6 +218,25 @@ export class EntityViewsManager {
     }
     const nowSec = performance.now() * 0.001;
     this.footsteps.update(snap, dt);
+    const hideEarth = snap.blankPlanet;
+    const hasBlankAnimals = snap.customAnimals.length > 0;
+    const hasBlankNpcs = snap.npcHumans.length > 0;
+    this.footsteps.mesh.visible = !snap.hideExplorerMesh && !hideEarth;
+    this.wildlife.group.visible = !hideEarth || hasBlankAnimals;
+    this.zoo.group.visible = !hideEarth;
+    this.stableHerd.group.visible = !hideEarth;
+    this.npcCars.group.visible = !hideEarth;
+    this.npcHumans.group.visible = !hideEarth || hasBlankNpcs;
+    if (hideEarth) {
+      for (const lm of this.landmarks) lm.group.visible = false;
+      if (this.broomView) this.broomView.group.visible = false;
+      if (this.carrotView) this.carrotView.group.visible = false;
+      if (hasBlankAnimals) this.wildlife.updateCustomOnly(snap, dt, frustum);
+      if (hasBlankNpcs) this.npcHumans.update(snap.npcHumans, snap.x, snap.z, dt, frustum, null, budget);
+      return;
+    }
+    if (this.broomView) this.broomView.group.visible = true;
+    if (this.carrotView) this.carrotView.group.visible = true;
     const lmScale = this.warmupMode ? 1 : (0.62 + 0.38 * budget);
     this.wildlife.update(snap, dt, frustum, budget);
     this.zoo.update(snap, dt, frustum, budget);
@@ -235,6 +261,8 @@ export class EntityViewsManager {
         const stSq = (snap.x - 61) ** 2 + (snap.z - 25) ** 2;
         const lkSq = (snap.x + 340) ** 2 + (snap.z + 110) ** 2;
         lm.group.visible = stSq <= (125 * lmScale) ** 2 || lkSq <= (170 * lmScale) ** 2;
+      } else if (n === 'scenic_waterway_view') {
+        lm.group.visible = true;
       }
       if (lm.group.visible) lm.update?.(nowSec, snap.x, snap.z, snap.npcHumans, frustum);
     }

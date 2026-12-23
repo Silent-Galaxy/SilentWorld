@@ -24,14 +24,14 @@ export class DynamicResolutionController {
     const ms = dtSec * 1000;
     this.emaFrameMs = this.emaFrameMs * 0.9 + ms * 0.1;
     const now = performance.now();
-    const dropLimit = targetFps === 30 ? targetMs - 3.0 : targetMs + 5.5;
+    const dropLimit = targetFps === 30 ? targetMs + 0.5 : targetMs + 5.5;
     if (this.emaFrameMs > dropLimit && this.drsScale > minScale) {
-      if (now - this.lastSwitchMs < 1100) return false;
+      if (now - this.lastSwitchMs < 1400) return false;
       this.drsScale = Math.max(minScale, Math.round((this.drsScale - 0.08) * 100) / 100);
       this.lastSwitchMs = now;
       return true;
     }
-    const riseLimit = targetFps === 30 ? 21.0 : targetMs + 1.0;
+    const riseLimit = targetFps === 30 ? 24.0 : targetMs + 1.0;
     if (this.emaFrameMs < riseLimit && this.drsScale < 1.0) {
       if (now - this.lastSwitchMs < 3500) return false;
       this.drsScale = Math.min(1.0, Math.round((this.drsScale + 0.08) * 100) / 100);
@@ -133,7 +133,7 @@ export function syncChunkLodAndShadows(
   const distScale = 0.56 + 0.44 * budget;
   const propScale = 0.42 + 0.58 * budget;
   const shadowScale = 0.52 + 0.48 * budget;
-  const terrainDist = Math.max(120, Math.min(isMobile ? 175 : 270, viewDistance * (isMobile ? 0.62 : 0.72) * distScale));
+  const terrainDist = Math.max(isMobile ? 225 : 240, Math.min(isMobile ? 320 : 420, viewDistance * 0.96 * distScale));
   const terrainDistSq = terrainDist * terrainDist;
   const propDist = (isMobile ? Math.min(68, viewDistance * 0.30) : Math.min(165, viewDistance * 0.46)) * propScale;
   const propDistSq = propDist * propDist;
@@ -157,7 +157,7 @@ export function syncChunkLodAndShadows(
     const fwdProj = dx * fwdX + dz * fwdZ;
     const inFrontOrOverlap = fwdProj + chunkHalfProj > -4;
     const inFrustum =
-      !t || (nearDistSq <= (isMobile ? 400 : 900) && inFrontOrOverlap) || frustum.intersectsSphere(chunkSphere.set(tmpVec.set(tx, 12, tz), 98));
+      !t || (nearDistSq <= (isMobile ? 625 : 900) && inFrontOrOverlap) || frustum.intersectsSphere(chunkSphere.set(tmpVec.set(tx, 12, tz), 98));
     grp.visible = aerialView || (nearDistSq <= terrainDistSq && inFrustum);
     if (!grp.visible) continue;
 

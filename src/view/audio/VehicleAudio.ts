@@ -1,10 +1,12 @@
 import type { WorldSnapshot } from '../../model/world/WorldModel.ts';
+import { buildPinkNoiseBuffer } from './WaterAudioHelper.ts';
 
 export class VehicleAudio {
   private ctx: AudioContext | null = null;
   private osc: OscillatorNode | null = null;
   private filter: BiquadFilterNode | null = null;
   private gain: GainNode | null = null;
+  private noiseBuf: AudioBuffer | null = null;
   private lastHoofStep = -1;
   private lastChompStep = -1;
   private wasPostEat = false;
@@ -39,6 +41,7 @@ export class VehicleAudio {
       this.filter.connect(this.gain);
       this.gain.connect(this.ctx.destination);
       this.osc.start();
+      this.noiseBuf = buildPinkNoiseBuffer(this.ctx);
     } catch {
       // Ignore audio block in restricted environments.
     }
@@ -68,9 +71,10 @@ export class VehicleAudio {
       this.gain.gain.setTargetAtTime(0, now, 0.05);
       const h = snap.activeHorse;
       const stepIdx = Math.floor(h.gaitPhase / Math.PI);
-      if (h.grounded && Math.abs(h.speedMs) > 0.6 && stepIdx !== this.lastHoofStep) {
+      if (Math.abs(h.speedMs) > 0.6 && stepIdx !== this.lastHoofStep && (h.grounded || (h.waterDepth ?? 0) > 0.8)) {
         this.lastHoofStep = stepIdx;
-        this.playHoofBeat(now, h.gait === 'gallop');
+        if ((h.waterDepth ?? 0) > 0.03) this.playHoofWaterSplash(now, (h.waterDepth ?? 0) > 1.0, h.gait === 'gallop');
+        else this.playHoofBeat(now, h.gait === 'gallop');
       }
     } else {
       this.gain.gain.setTargetAtTime(0, now, 0.08);
@@ -118,6 +122,26 @@ export class VehicleAudio {
     g.connect(this.ctx.destination);
     osc.start(now);
     osc.stop(now + 0.07);
+  }
+
+  private playHoofWaterSplash(now: number, deepSwim: boolean, heavy: boolean): void {
+    if (!this.ctx || !this.noiseBuf) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.playbackRate.value = 0.86 + Math.random() * 0.22;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(deepSwim ? 420 : heavy ? 780 : 640, now);
+    filter.frequency.exponentialRampToValueAtTime(210, now + 0.22);
+    filter.Q.value = 0.85;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0005, now);
+    g.gain.linearRampToValueAtTime((deepSwim ? 0.14 : heavy ? 0.18 : 0.12) * this.volumeMul, now + 0.024);
+    g.gain.exponentialRampToValueAtTime(0.0004, now + 0.25);
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(this.ctx.destination);
+    src.start(now, Math.random() * 1.0, 0.28);
   }
 
   public dispose(): void {

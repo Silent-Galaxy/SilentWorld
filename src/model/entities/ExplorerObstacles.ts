@@ -7,6 +7,7 @@ import { WARDROBE_SITE, WARDROBE_WALLS } from '../world/data/WardrobeConfig.ts';
 import { pushOutZooObstacles } from '../world/data/ZooNavigation.ts';
 import { pushOutStableObstacles } from '../world/data/StableLayout.ts';
 import { pushOutAmusementObstacles } from '../world/data/AmusementParkLayout.ts';
+import { pushOutWildObstacles } from '../world/data/WildRocksLayout.ts';
 
 export interface VehicleObstacleSource {
   getSnapshot(): { readonly x: number; readonly y: number; readonly z: number; readonly yaw: number };
@@ -148,6 +149,7 @@ export function resolveExplorerObstacles(
   pushOutZooObstacles(body, radius);
   pushOutStableObstacles(body, radius);
   pushOutAmusementObstacles(body, radius);
+  pushOutWildObstacles(body, radius);
 
   if (!env) return;
 
@@ -174,8 +176,7 @@ export function resolveExplorerObstacles(
   }
   if (env.npcCars) {
     for (const nc of env.npcCars) {
-      if (body.y > nc.y + 1.6) continue;
-      pushOutObb(body, nc.x, nc.z, nc.yaw, 0.94 + radius, 2.05 + radius);
+      if (body.y <= nc.y + 1.6) pushOutObb(body, nc.x, nc.z, nc.yaw, 0.94 + radius, 2.05 + radius);
     }
   }
   const horses = env.horses ?? [env.horse];

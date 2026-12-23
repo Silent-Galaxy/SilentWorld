@@ -1,10 +1,11 @@
 {
   "name": "silent-world-3d",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.4.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:studio": "vite --open /studio.html",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",

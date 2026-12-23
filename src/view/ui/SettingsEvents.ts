@@ -62,9 +62,9 @@ export function bindSettingsPanelEvents(
 
   backdrop.querySelectorAll<HTMLElement>('[data-toggle]').forEach((btn) => {
     bindFastTapDirect(btn, () => {
-      const id = btn.dataset.toggle as 'bloomEnabled' | 'fsrSharpen' | 'adaptiveRes' | 'fpsGuard' | 'audioEnabled' | 'invertY';
+      const id = btn.dataset.toggle as 'bloomEnabled' | 'waterReflection' | 'fsrSharpen' | 'adaptiveRes' | 'fpsGuard' | 'audioEnabled' | 'invertY';
       const next = { ...state.settings, [id]: !state.settings[id] };
-      if (id === 'bloomEnabled' || id === 'fsrSharpen' || id === 'adaptiveRes' || id === 'fpsGuard') next.graphicsPreset = 'custom';
+      if (id === 'bloomEnabled' || id === 'waterReflection' || id === 'fsrSharpen' || id === 'adaptiveRes' || id === 'fpsGuard') next.graphicsPreset = 'custom';
       actions.commit(next);
       actions.render();
     });

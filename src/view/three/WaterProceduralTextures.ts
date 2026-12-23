@@ -112,7 +112,7 @@ export function buildWaterFoamCanvas(): HTMLCanvasElement {
 }
 
 export function buildBubbleSpriteCanvas(): HTMLCanvasElement {
-  const size = 64;
+  const size = 128;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -128,12 +128,16 @@ export function buildBubbleSpriteCanvas(): HTMLCanvasElement {
       const r = Math.hypot(nx, ny);
       const idx = (y * size + x) * 4;
       if (r >= 1.0) { d[idx + 3] = 0; continue; }
-      const rim = Math.exp(-Math.pow((r - 0.76) / 0.14, 2.0));
-      const softEdge = 1.0 - Math.max(0, Math.min(1, (r - 0.82) / 0.18));
-      const spec = Math.exp(-((nx + 0.34) * (nx + 0.34) + (ny + 0.34) * (ny + 0.34)) / 0.045);
-      const body = 0.18 + rim * 0.65 + spec * 0.95;
-      d[idx] = Math.min(255, Math.round((0.72 + spec * 0.28) * 255));
-      d[idx + 1] = Math.min(255, Math.round((0.94 + spec * 0.06) * 255));
+      const fres = Math.pow(r, 4.2) * 0.36;
+      const rim = Math.exp(-Math.pow((r - 0.89) / 0.062, 2.0));
+      const softEdge = 1.0 - Math.max(0, Math.min(1, (r - 0.93) / 0.07));
+      const specMain = Math.exp(-((nx + 0.36) * (nx + 0.36) + (ny + 0.36) * (ny + 0.36)) / 0.011);
+      const specBounce = Math.exp(-((nx - 0.34) * (nx - 0.34) + (ny - 0.38) * (ny - 0.38)) / 0.022) * 0.52;
+      const topArc = Math.exp(-Math.pow((r - 0.66) / 0.09, 2.0)) * Math.max(0, Math.min(1, (-nx * 0.6 - ny * 0.8) * 1.4)) * 0.36;
+      const body = 0.025 + fres + rim * 0.84 + topArc + specMain + specBounce;
+      const irid = Math.sin(r * 14.0 + nx * 2.2) * 0.08 * rim;
+      d[idx] = Math.min(255, Math.round((0.76 + specMain * 0.24 + irid) * 255));
+      d[idx + 1] = Math.min(255, Math.round((0.93 + specMain * 0.07 - irid * 0.4) * 255));
       d[idx + 2] = 255;
       d[idx + 3] = Math.min(255, Math.round(body * softEdge * 255));
     }

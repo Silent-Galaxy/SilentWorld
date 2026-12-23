@@ -125,11 +125,15 @@ export function buildStreamAndWaterfallGeometry(): THREE.BufferGeometry {
       const cascade = isDrop ? Math.max(0.65, Math.sin(t * Math.PI * 0.85 + 0.25)) : a.cascade + (b.cascade - a.cascade) * t;
       const terrY = sampleTerrainHeight(x, z);
       const pathY = a.y + (b.y - a.y) * (isDrop ? Math.pow(t, 1.32) : t);
-      const dropLift = i === ALPINE_STREAM_PATH.length - 2 ? 1 - t : 1;
-      const y = isDrop ? Math.max(terrY + 2.8 * dropLift, pathY + 1.9 * dropLift) : Math.max(terrY + 1.05, pathY + 0.45);
+      const isTail = i === ALPINE_STREAM_PATH.length - 2;
+      const y = isTail
+        ? pathY
+        : isDrop
+          ? Math.max(terrY + 2.8, pathY + 1.9)
+          : Math.max(terrY + 1.05, pathY + 0.45);
       nodes.push({
         x,
-        y: Math.max(y, ALPINE_MARSH.waterY + 0.12),
+        y: isTail ? y : Math.max(y, ALPINE_MARSH.waterY + 0.12),
         z,
         hw: (a.width + (b.width - a.width) * t) * (isDrop ? 0.88 : 0.76),
         cascade
@@ -176,7 +180,7 @@ export function buildStreamAndWaterfallGeometry(): THREE.BufferGeometry {
 }
 
 export function buildPlungePoolFoamGeometry(): THREE.BufferGeometry {
-  const poolIndices = [3, 6, 9, 11];
+  const poolIndices = [3, 6, 10];
   const positions: number[] = [];
   const uvs: number[] = [];
   const colors: number[] = [];
@@ -185,7 +189,7 @@ export function buildPlungePoolFoamGeometry(): THREE.BufferGeometry {
 
   for (const idx of poolIndices) {
     const n = ALPINE_STREAM_PATH[idx];
-    const baseY = idx === 11 ? ALPINE_MARSH.waterY + 0.18 : Math.max(sampleTerrainHeight(n.x, n.z) + 0.65, n.y + 0.3);
+    const baseY = idx === 10 ? ALPINE_MARSH.waterY + 0.08 : Math.max(sampleTerrainHeight(n.x, n.z) + 0.65, n.y + 0.3);
     const rad = n.width * 1.45;
     const center = positions.length / 3;
     positions.push(n.x, baseY, n.z);
@@ -211,8 +215,8 @@ export function buildPlungePoolFoamGeometry(): THREE.BufferGeometry {
 
 export function buildMarshWaterGeometry(): THREE.BufferGeometry {
   const segs = 64;
-  const rings = 16;
-  const depthScale = 1.35;
+  const rings = 20;
+  const depthScale = 4.2;
   const positions: number[] = [ALPINE_MARSH.x, ALPINE_MARSH.waterY, ALPINE_MARSH.z];
   const centerDepth = Math.max(0.2, Math.min(1, (ALPINE_MARSH.waterY - sampleTerrainHeight(ALPINE_MARSH.x, ALPINE_MARSH.z)) / depthScale));
   const colors: number[] = [centerDepth, 1, 1];

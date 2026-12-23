@@ -15,17 +15,28 @@ export interface BubbleSpec {
   readonly hasRing: boolean;
 }
 
+let sharedBubbleSprite: THREE.CanvasTexture | null = null;
+export function getSharedBubbleSpriteTex(): THREE.CanvasTexture {
+  if (!sharedBubbleSprite) {
+    sharedBubbleSprite = new THREE.CanvasTexture(buildBubbleSpriteCanvas());
+    sharedBubbleSprite.needsUpdate = true;
+  }
+  return sharedBubbleSprite;
+}
+
 const BUBBLE_VERT = `
 attribute float aSize;
 uniform float uPixelRatio;
 uniform vec3 uCamPos;
 uniform float uPlanetRadius;
+varying float vShimmer;
 void main() {
   vec4 wPos = modelMatrix * vec4(position, 1.0);
   vec2 dH = wPos.xz - uCamPos.xz;
   wPos.y -= dot(dH, dH) / (2.0 * uPlanetRadius);
+  vShimmer = position.x * 0.7 + position.y * 1.1 + position.z * 0.5;
   vec4 mvPos = viewMatrix * wPos;
-  gl_PointSize = clamp(aSize * uPixelRatio * (145.0 / max(0.45, -mvPos.z)), 1.5, 28.0);
+  gl_PointSize = clamp(aSize * uPixelRatio * (175.0 / max(0.32, -mvPos.z)), 1.5, 52.0);
   gl_Position = projectionMatrix * mvPos;
 }`;
 
@@ -33,12 +44,34 @@ const BUBBLE_FRAG = `
 uniform sampler2D uSprite;
 uniform vec3 uColor;
 uniform float uOpacity;
+varying float vShimmer;
 void main() {
   vec4 tex = texture2D(uSprite, gl_PointCoord);
   float a = tex.a * uOpacity;
-  if (a < 0.02) discard;
-  gl_FragColor = vec4(uColor * tex.rgb, a);
+  if (a < 0.015) discard;
+  vec2 c = gl_PointCoord * 2.0 - 1.0;
+  float r = length(c);
+  float irid = 0.5 + 0.5 * sin(r * 9.0 + vShimmer + c.x * 2.4);
+  vec3 tint = mix(uColor, vec3(0.84, 0.98, 1.0), smoothstep(0.45, 0.92, r) * (0.35 + 0.35 * irid));
+  gl_FragColor = vec4(mix(tint * tex.rgb, vec3(1.0), tex.a * 0.14), a);
 }`;
+
+export function createBubblePointsMaterial(colorHex: number, opacity = 0.92): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uSprite: { value: getSharedBubbleSpriteTex() },
+      uColor: { value: new THREE.Color(colorHex) },
+      uOpacity: { value: opacity },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 1.35) },
+      uCamPos: CURVE_UNIFORMS.uCamPos,
+      uPlanetRadius: CURVE_UNIFORMS.uPlanetRadius
+    },
+    vertexShader: BUBBLE_VERT,
+    fragmentShader: BUBBLE_FRAG,
+    transparent: true,
+    depthWrite: false
+  });
+}
 
 export class WaterBubblesSystem {
   public readonly group = new THREE.Group();
@@ -46,7 +79,6 @@ export class WaterBubblesSystem {
   private readonly pointGeo: THREE.BufferGeometry;
   private readonly pointMat: THREE.ShaderMaterial;
   private readonly posAttr: THREE.BufferAttribute;
-  private readonly bubbleTex: THREE.CanvasTexture;
   private readonly ringMesh: THREE.InstancedMesh | null;
   private readonly ringGeo: THREE.BufferGeometry | null = null;
   private readonly ringMat: THREE.MeshBasicMaterial | null = null;
@@ -66,28 +98,13 @@ export class WaterBubblesSystem {
     const count = specs.length;
     const positions = new Float32Array(count * 3);
     const sizes = new Float32Array(count);
-    for (let i = 0; i < count; i++) sizes[i] = specs[i].scale * 0.14;
+    for (let i = 0; i < count; i++) sizes[i] = specs[i].scale * 0.11;
 
     this.pointGeo = new THREE.BufferGeometry();
     this.posAttr = new THREE.BufferAttribute(positions, 3);
     this.pointGeo.setAttribute('position', this.posAttr);
     this.pointGeo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
-
-    this.bubbleTex = new THREE.CanvasTexture(buildBubbleSpriteCanvas());
-    this.pointMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uSprite: { value: this.bubbleTex },
-        uColor: { value: new THREE.Color(colorHex) },
-        uOpacity: { value: 0.88 },
-        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 1.25) },
-        uCamPos: CURVE_UNIFORMS.uCamPos,
-        uPlanetRadius: CURVE_UNIFORMS.uPlanetRadius
-      },
-      vertexShader: BUBBLE_VERT,
-      fragmentShader: BUBBLE_FRAG,
-      transparent: true,
-      depthWrite: false
-    });
+    this.pointMat = createBubblePointsMaterial(colorHex, 0.92);
 
     this.points = new THREE.Points(this.pointGeo, this.pointMat);
     this.points.frustumCulled = false;
@@ -95,7 +112,8 @@ export class WaterBubblesSystem {
     this.points.renderOrder = 14;
     this.group.add(this.points);
 
-    if (withRings) {
+    const anyRings = withRings && specs.some((s) => s.hasRing);
+    if (anyRings) {
       this.ringGeo = new THREE.RingGeometry(0.11, 0.16, 14);
       this.ringGeo.rotateX(-Math.PI / 2);
       this.ringMat = applyWorldCurvature(new THREE.MeshBasicMaterial({
@@ -168,7 +186,6 @@ export class WaterBubblesSystem {
   public dispose(): void {
     this.pointGeo.dispose();
     this.pointMat.dispose();
-    this.bubbleTex.dispose();
     this.ringMesh?.dispose();
     this.ringGeo?.dispose();
     this.ringMat?.dispose();

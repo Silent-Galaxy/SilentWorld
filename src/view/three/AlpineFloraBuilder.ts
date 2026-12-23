@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import { ALPINE_MARSH, ALPINE_PEAK, ALPINE_STREAM_PATH, sampleAlpineMarshLobeRadius, sampleAlpineMountain } from '../../model/world/AlpineMountainData.ts';
+import { getAlpineBoulders, getAlpineMarshLogs } from '../../model/world/data/WildRocksLayout.ts';
 import { fbm2D } from '../../model/world/Noise2D.ts';
 import { sampleTerrainHeight } from '../../model/world/TerrainSampler.ts';
 import { WORLD_CONFIG } from '../../model/world/WorldConfig.ts';
@@ -56,46 +57,23 @@ export function populateAlpineCragsAndMarsh(
   lilyMat: THREE.Material
 ): void {
   const rockParts: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 34; i++) {
-    const isSummit = i < 6;
-    const ang = (i * 2.39996) % (Math.PI * 2);
-    const rad = isSummit ? 10 + i * 4.5 : 42 + ((i * 37) % 235);
-    const x = ALPINE_PEAK.x + Math.cos(ang) * rad;
-    const z = ALPINE_PEAK.z + Math.sin(ang) * rad;
-    const y = sampleTerrainHeight(x, z);
-    if (y < 45) continue;
-    const sc = isSummit ? 5.5 + (i % 3) * 1.8 : 2.8 + (i % 5) * 1.35;
-    pushNaturalBoulderCluster(rockParts, x, y - sc * 0.25, z, sc, i * 17 + 3);
+  const lakeRocks: THREE.BufferGeometry[] = [];
+  for (const b of getAlpineBoulders()) {
+    pushNaturalBoulderCluster(b.zone === 'alpine_crag' ? rockParts : lakeRocks, b.x, b.y, b.z, b.scale, b.seed);
   }
   flushMergedGroup(cragsGroup, res, rockParts, rockMat, false, true);
-
-  // Place lake shoreline & shallow submerged boulders in marshPropsGroup so they never cull with peak crags
-  const lakeRocks: THREE.BufferGeometry[] = [];
-  const inflow = ALPINE_STREAM_PATH[ALPINE_STREAM_PATH.length - 1];
-  for (let i = 0; i < 28; i++) {
-    const ang = (i / 28) * Math.PI * 2 + 0.12;
-    if (ang > 1.05 && ang < 1.52) continue;
-    const lobeR = sampleAlpineMarshLobeRadius(ang);
-    const rad = i % 5 === 0 ? lobeR - 7.5 : lobeR - 3.2 + (i % 3) * 2.2;
-    const rx = ALPINE_MARSH.x + Math.cos(ang) * rad;
-    const rz = ALPINE_MARSH.z + Math.sin(ang) * rad;
-    if (Math.hypot(rx - inflow.x, rz - inflow.z) < 8.5) continue;
-    const scale = i % 5 === 0 ? 0.65 + (i % 3) * 0.22 : 0.85 + (i % 4) * 0.34;
-    pushNaturalBoulderCluster(lakeRocks, rx, sampleTerrainHeight(rx, rz) - 0.14, rz, scale, 90 + i);
-  }
   flushMergedGroup(marshPropsGroup, res, lakeRocks, rockMat, false, true);
+
   const logParts: THREE.BufferGeometry[] = [];
-  for (const [ang, rOff, len] of [[-0.35, 7.2, 2.8], [1.95, 8.5, 2.4], [3.25, 6.8, 3.1], [4.55, 9.0, 2.2]] as const) {
-    const rad = sampleAlpineMarshLobeRadius(ang) - rOff;
-    const lx = ALPINE_MARSH.x + Math.cos(ang) * rad;
-    const lz = ALPINE_MARSH.z + Math.sin(ang) * rad;
-    const log = new THREE.CylinderGeometry(0.14, 0.18, len, 6);
+  for (const l of getAlpineMarshLogs()) {
+    const log = new THREE.CylinderGeometry(0.14, l.radius, l.length, 6);
     log.rotateZ(Math.PI * 0.47);
-    log.rotateY(ang + 0.6);
-    log.translate(lx, ALPINE_MARSH.waterY - 0.06, lz);
+    log.rotateY(l.yaw);
+    log.translate(l.x, l.y, l.z);
     logParts.push(log);
   }
   flushMergedGroup(marshPropsGroup, res, logParts, reedMat, false, true);
+  const inflow = ALPINE_STREAM_PATH[ALPINE_STREAM_PATH.length - 1];
 
   const reedGeo = res.trackGeo(buildReedTuftGeometry());
   const reeds = new THREE.InstancedMesh(reedGeo, reedMat, 120);
@@ -175,8 +153,8 @@ export function populateAlpineMistInstances(mistInst: THREE.InstancedMesh, maxMi
   const scl = new THREE.Vector3();
   const mistMeta = new Float32Array(maxMist * 4);
   for (let i = 0; i < maxMist; i++) {
-    const isMarsh = i < 12;
-    const isWaterfallSpray = !isMarsh && i < 24;
+    const isMarsh = i < Math.max(2, Math.floor(maxMist * 0.42));
+    const isWaterfallSpray = !isMarsh && i < Math.max(4, Math.floor(maxMist * 0.86));
     let mx = ALPINE_MARSH.x;
     let my = ALPINE_MARSH.waterY + 3.2;
     let mz = ALPINE_MARSH.z;

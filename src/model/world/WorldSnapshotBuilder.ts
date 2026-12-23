@@ -18,6 +18,7 @@ import type { WorldTimeController } from './WorldTimeController.ts';
 import type { HorseSnapshot } from '../entities/horse/HorseModel.ts';
 import type { VehicleSnapshot } from '../entities/vehicle/VehicleTypes.ts';
 import type { BroomPropSnapshot, HorseWasteSpotSnapshot, MountKind, RanchAnimalSnapshot, WorldSnapshot, ZooAnimalSnapshot } from './WorldTypes.ts';
+import type { PlanetDef } from '../creator/WorldOverrideOps.ts';
 
 export function buildWorldSnapshot(
   explorer: ExplorerModel,
@@ -41,7 +42,18 @@ export function buildWorldSnapshot(
   precomputedHorses?: readonly HorseSnapshot[],
   broom: BroomPropSnapshot = { x: 34.1, z: 22.3, holderNpcId: null, active: false },
   zooAnimals: readonly ZooAnimalSnapshot[] = [],
-  precomputedVehicles?: readonly VehicleSnapshot[]
+  precomputedVehicles?: readonly VehicleSnapshot[],
+  activePlanetId = 'earth',
+  blankPlanet = false,
+  gravityY = -9.81,
+  extraPlanets: readonly PlanetDef[] = [],
+  detachedCam?: { readonly x: number; readonly y: number; readonly z: number },
+  spaceView = false,
+  activePlanet?: PlanetDef,
+  allPlanets: readonly PlanetDef[] = [],
+  creatorWaterRev = 1,
+  focusedSpacePlanetId = activePlanetId,
+  defaultStudioPlanetId = 'planet_blank_1'
 ): WorldSnapshot {
   const s = explorer.state;
   const horseSnaps = precomputedHorses ?? horses.map((h) => h.getSnapshot());
@@ -57,11 +69,13 @@ export function buildWorldSnapshot(
         ? Math.abs(activeHorse.speedMs)
         : s.speed;
   const mountYaw = activeVehicle ? activeVehicle.yaw : mountState.inHeli ? heliSnap.yaw : activeHorse ? activeHorse.yaw : s.facingYaw;
-  const pose = cameraRig.computePose(
-    mountKind, s.x, s.y, s.z, explorer.getEyeY(), spd, lastStepDt,
-    thirdPersonFoot, s.stridePhase, s.landImpact, s.grounded, mountYaw,
-    s.crouchBlend, s.slideBlend, activeHorse?.rearTimer ?? 0
-  );
+  const pose = detachedCam
+    ? { camX: detachedCam.x, camY: detachedCam.y, camZ: detachedCam.z, camYaw: cameraRig.yaw, camPitch: cameraRig.pitch }
+    : cameraRig.computePose(
+        mountKind, s.x, s.y, s.z, explorer.getEyeY(), spd, lastStepDt,
+        thirdPersonFoot, s.stridePhase, s.landImpact, s.grounded, mountYaw,
+        s.crouchBlend, s.slideBlend, activeHorse?.rearTimer ?? 0
+      );
   const chunk = worldToChunk(s.x, s.z, WORLD_CONFIG.chunkSize);
   if (!cachedTerrain || Math.abs(s.x - cachedTerrainX) >= 0.03 || Math.abs(s.z - cachedTerrainZ) >= 0.03) {
     cachedTerrainX = s.x;
@@ -98,6 +112,20 @@ export function buildWorldSnapshot(
     carrot,
     carrotTossPulse,
     wasteSpots
-    , ranchAnimals, zooAnimals, broom
+    , ranchAnimals, zooAnimals, broom,
+    activePlanetId,
+    focusedSpacePlanetId,
+    defaultStudioPlanetId,
+    activePlanetName: activePlanet?.name ?? 'SilentWorld Earth',
+    planetSkyHex: activePlanet?.skyHex ?? '#7cc0ff',
+    planetFogHex: activePlanet?.fogHex ?? '#b8d7ee',
+    planetSurfacePreset: activePlanet?.surfacePreset ?? 'rolling',
+    blankPlanet,
+    gravityY,
+    allPlanets,
+    extraPlanets,
+    creatorWaterRev,
+    hideExplorerMesh: Boolean(detachedCam),
+    spaceView
   };
 }

@@ -38,7 +38,7 @@ function buildNormalCanvasFromHeight(
 }
 
 export function buildWaterCausticsCanvas(): HTMLCanvasElement {
-  const size = 256; const cells = 6;
+  const size = 256; const cells = 7;
   const { canvas, ctx } = makeCanvas(size);
   const img = ctx.createImageData(size, size); const d = img.data;
   const pts: [number, number][] = [];
@@ -46,31 +46,36 @@ export function buildWaterCausticsCanvas(): HTMLCanvasElement {
     for (let cx = 0; cx < cells; cx++) {
       const h1 = Math.abs(Math.sin(cx * 127.1 + cy * 311.7) * 43758.5453) % 1;
       const h2 = Math.abs(Math.sin(cx * 269.5 + cy * 183.3) * 43758.5453) % 1;
-      pts.push([cx + 0.15 + h1 * 0.7, cy + 0.15 + h2 * 0.7]);
+      pts.push([cx + 0.14 + h1 * 0.72, cy + 0.14 + h2 * 0.72]);
     }
   }
+  const tau = Math.PI * 2;
   for (let y = 0; y < size; y++) {
-    const py = (y / size) * cells; const iy = Math.floor(py);
+    const v = y / size;
     for (let x = 0; x < size; x++) {
-      const px = (x / size) * cells; const ix = Math.floor(px);
+      const u = x / size;
+      const wx = Math.sin(v * tau * 2 + Math.cos(u * tau) * 0.7) * 0.16;
+      const wy = Math.cos(u * tau * 2 - Math.sin(v * tau) * 0.7) * 0.16;
+      const px = ((u + wx * 0.08 + 1) % 1) * cells;
+      const py = ((v + wy * 0.08 + 1) % 1) * cells;
+      const ix = Math.floor(px); const iy = Math.floor(py);
       let d1 = 9; let d2 = 9;
       for (let oy = -1; oy <= 1; oy++) {
         for (let ox = -1; ox <= 1; ox++) {
           const cx = ((ix + ox) % cells + cells) % cells;
           const cy = ((iy + oy) % cells + cells) % cells;
           const pt = pts[cy * cells + cx];
-          const wx = pt[0] + (ix + ox - cx) - px;
-          const wy = pt[1] + (iy + oy - cy) - py;
-          const dist = Math.hypot(wx, wy);
+          const dist = Math.hypot(pt[0] + (ix + ox - cx) - px, pt[1] + (iy + oy - cy) - py);
           if (dist < d1) { d2 = d1; d1 = dist; } else if (dist < d2) d2 = dist;
         }
       }
-      const edge = 1 - Math.min(1, (d2 - d1) * 4.2);
-      const glow = Math.pow(edge, 1.85);
+      const ridge = 1 - Math.min(1, (d2 - d1) * 4.4);
+      const fine = 0.5 + 0.5 * Math.sin(u * tau * 5 + v * tau * 3 + ridge * 3.1);
+      const glow = Math.pow(ridge, 1.75) * (0.78 + 0.22 * fine);
       const idx = (y * size + x) * 4;
-      d[idx] = Math.min(255, Math.round(120 + glow * 135));
-      d[idx + 1] = Math.min(255, Math.round(220 + glow * 35));
-      d[idx + 2] = 255; d[idx + 3] = Math.min(255, Math.round(16 + glow * 225));
+      d[idx] = Math.min(255, Math.round(125 + glow * 130));
+      d[idx + 1] = Math.min(255, Math.round(222 + glow * 33));
+      d[idx + 2] = 255; d[idx + 3] = Math.min(255, Math.round(14 + glow * 228));
     }
   }
   ctx.putImageData(img, 0, 0);
@@ -79,13 +84,18 @@ export function buildWaterCausticsCanvas(): HTMLCanvasElement {
 
 export function buildWaterNormalCanvas(): HTMLCanvasElement {
   const tau = Math.PI * 2;
-  return buildNormalCanvasFromHeight(256, 5.2, (u, v) => {
+  const trochoid = (p: number): number => Math.pow(0.5 + 0.5 * Math.sin(p), 1.45);
+  return buildNormalCanvasFromHeight(256, 6.2, (u, v) => {
     const a = u * tau; const b = v * tau;
-    const w1 = 1 - Math.abs(Math.sin(a * 2 + b * 3 + Math.sin(b * 2) * 0.45));
-    const w2 = 1 - Math.abs(Math.sin(a * 5 - b * 4 + Math.cos(a * 3) * 0.35));
-    const w3 = Math.sin(a * 9 + b * 7) * 0.14 + Math.cos(a * 13 - b * 11) * 0.1;
-    const w4 = Math.sin(a * 19 + b * 15) * 0.06 + Math.cos(a * 23 - b * 17) * 0.045;
-    return w1 * 0.44 + w2 * 0.3 + w3 + w4;
+    const warpX = Math.sin(b * 2 + Math.cos(a * 3) * 0.6) * 0.48 + Math.cos(a - b * 2) * 0.28;
+    const warpY = Math.cos(a * 2 - Math.sin(b * 3) * 0.6) * 0.48 + Math.sin(b + a * 2) * 0.28;
+    const s1 = trochoid(a * 2 + b * 3 + warpX);
+    const s2 = trochoid(a * 3 - b * 5 + warpY);
+    const s3 = trochoid(a * 7 + b * 4 - warpX * 0.7) * 0.55;
+    const s4 = trochoid(a * 5 - b * 9 + warpY * 0.7) * 0.42;
+    const cap = Math.sin(a * 11 + b * 17 + warpX) * 0.11 + Math.cos(a * 19 - b * 13 + warpY) * 0.08;
+    const micro = Math.sin(a * 29 + b * 23) * 0.04 + Math.cos(a * 31 - b * 27) * 0.035;
+    return s1 * 0.34 + s2 * 0.28 + s3 * 0.22 + s4 * 0.16 + cap + micro;
   });
 }
 

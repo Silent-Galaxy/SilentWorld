@@ -54,5 +54,35 @@ export class WorldChunkStreamer {
       }
     }
   }
+
+  public refreshChunksInRect(minX: number, minZ: number, maxX: number, maxZ: number, rebuildPhysics = true): void {
+    const pad = 8;
+    const rMinX = minX - pad;
+    const rMinZ = minZ - pad;
+    const rMaxX = maxX + pad;
+    const rMaxZ = maxZ + pad;
+    const size = WORLD_CONFIG.chunkSize;
+    for (const existing of Array.from(this.loaded.values())) {
+      const cMaxX = existing.minX + size;
+      const cMaxZ = existing.minZ + size;
+      if (cMaxX < rMinX || existing.minX > rMaxX || cMaxZ < rMinZ || existing.minZ > rMaxZ) continue;
+      this.rebuildChunk(existing.cx, existing.cz, existing.key, rebuildPhysics);
+    }
+  }
+
+  public reloadAllLoadedChunks(): void {
+    for (const existing of Array.from(this.loaded.values())) {
+      this.rebuildChunk(existing.cx, existing.cz, existing.key, true);
+    }
+  }
+
+  private rebuildChunk(cx: number, cz: number, key: string, rebuildPhysics: boolean): void {
+    if (rebuildPhysics) this.physics.removeTerrainChunk(key);
+    this.events.emit('chunk:removed', key);
+    const data = buildChunkData(cx, cz, key);
+    this.loaded.set(key, data);
+    if (rebuildPhysics) this.physics.addTerrainChunk(data);
+    this.events.emit('chunk:added', data);
+  }
 }
 

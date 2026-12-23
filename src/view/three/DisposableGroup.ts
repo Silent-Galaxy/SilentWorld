@@ -80,6 +80,7 @@ export function flushMergedGroup(
 export class DisposableGroup {
   public readonly materials: THREE.Material[] = [];
   public readonly geometries: THREE.BufferGeometry[] = [];
+  public readonly textures: THREE.Texture[] = [];
 
   public trackMat = <T extends THREE.Material>(m: T, curved = true): T => {
     this.materials.push(curved ? applyWorldCurvature(m) : m);
@@ -89,6 +90,11 @@ export class DisposableGroup {
   public trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     this.geometries.push(g);
     return g;
+  };
+
+  public trackTex = <T extends THREE.Texture>(t: T): T => {
+    this.textures.push(t);
+    return t;
   };
 
   public addBox(
@@ -132,7 +138,9 @@ export class DisposableGroup {
   public dispose(): void {
     for (const g of this.geometries) g.dispose();
     for (const m of this.materials) m.dispose();
+    for (const t of this.textures) t.dispose();
     this.geometries.length = 0;
     this.materials.length = 0;
+    this.textures.length = 0;
   }
 }

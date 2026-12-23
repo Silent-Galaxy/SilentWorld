@@ -6,6 +6,8 @@ import { sampleWorldGroundHeight } from '../../world/data/MilitaryBaseLayout.ts'
 import { pushOutStableHorseHull, STABLE_PADDOCK_BOUNDS } from '../../world/data/StableLayout.ts';
 import { sampleTerrainHeight } from '../../world/TerrainSampler.ts';
 import { WORLD_CONFIG } from '../../world/WorldConfig.ts';
+import type { WaterKind } from '../../world/WaterZones.ts';
+import { stepHorseWater } from './HorseWaterHelper.ts';
 import {
   classifyHorseGait,
   DEFAULT_HORSE_HANDLING,
@@ -46,6 +48,8 @@ export class HorseModel {
   private petLookZ: number | null = null;
   private petEating = false;
   private readonly idleBehavior: HorseIdleBehaviorState;
+  private waterDepth = 0;
+  private waterKind: WaterKind = 'none';
 
   constructor(
     physics: PhysicsWorld,
@@ -195,7 +199,11 @@ export class HorseModel {
     const terrainY = sampleWorldGroundHeight(pos.x, pos.z, pos.y);
     const groundY = hit ? Math.max(terrainY, pos.y + 0.65 - hit.timeOfImpact) : terrainY;
     const distToGround = pos.y - groundY;
-    this.grounded = distToGround <= 0.24 && vel.y <= 1.5;
+    const rawGrounded = distToGround <= 0.24 && vel.y <= 1.5;
+    const waterState = stepHorseWater(this.body, pos, vel, groundY, rawGrounded, vel.y, dt);
+    this.waterDepth = waterState.depth;
+    this.waterKind = waterState.kind;
+    this.grounded = waterState.grounded;
 
     if (!this.occupied) {
       this.rearTimer = 0;
@@ -208,11 +216,15 @@ export class HorseModel {
         const wantYaw = Math.atan2(shelterTarget.x - pos.x, shelterTarget.z - pos.z);
         this.motion.yaw = lerpAngle(this.motion.yaw, wantYaw, Math.min(1, dt * 5.0));
         this.motion.forwardSpeed += (2.65 - this.motion.forwardSpeed) * Math.min(1, dt * 5.0);
-        this.body.setLinvel({ x: Math.sin(this.motion.yaw) * this.motion.forwardSpeed, y: vel.y, z: Math.cos(this.motion.yaw) * this.motion.forwardSpeed }, true);
+        this.body.setLinvel({ x: Math.sin(this.motion.yaw) * this.motion.forwardSpeed, y: waterState.vy, z: Math.cos(this.motion.yaw) * this.motion.forwardSpeed }, true);
         if (this.grounded) this.gaitPhase += (2.4 + Math.abs(this.motion.forwardSpeed) * 0.65) * dt;
       } else {
         this.idleBehavior.tickBiology(this.grounded, Math.abs(this.motion.forwardSpeed) >= 0.35, dt);
         this.idleBehavior.tick(this.body, this.motion, pos, vel, this.grounded, dt, (step) => { this.gaitPhase += step; });
+        if (waterState.swimming) {
+          const curV = this.body.linvel();
+          this.body.setLinvel({ x: curV.x * waterState.dragMul, y: waterState.vy, z: curV.z * waterState.dragMul }, true);
+        }
       }
       this.resolveStableAndSync();
       return;
@@ -229,9 +241,11 @@ export class HorseModel {
       stepHorseMotion(this.motion, input, cfg, this.grounded, dt);
     }
 
-    let vy = vel.y;
+    let vy = waterState.vy;
     let jumped = false;
-    if (input.jump && this.grounded && this.jumpCooldown <= 0 && this.rearTimer <= 0) {
+    if (waterState.swimming) {
+      if (input.jump) vy = Math.max(vy, 2.2);
+    } else if (input.jump && this.grounded && this.jumpCooldown <= 0 && this.rearTimer <= 0) {
       vy = cfg.jumpSpeedMs;
       this.grounded = false;
       this.jumpCooldown = 0.32;
@@ -244,7 +258,8 @@ export class HorseModel {
 
     const fx = Math.sin(this.motion.yaw);
     const fz = Math.cos(this.motion.yaw);
-    this.body.setLinvel({ x: fx * this.motion.forwardSpeed, y: vy, z: fz * this.motion.forwardSpeed }, true);
+    const moveSpd = this.motion.forwardSpeed * waterState.dragMul;
+    this.body.setLinvel({ x: fx * moveSpd, y: vy, z: fz * moveSpd }, true);
 
     const hFront = sampleTerrainHeight(pos.x + fx * 0.9, pos.z + fz * 0.9);
     const hBack = sampleTerrainHeight(pos.x - fx * 0.9, pos.z - fz * 0.9);
@@ -322,7 +337,9 @@ export class HorseModel {
       pooping: this.idleBehavior.poopTimer > 0,
       petLookX: this.petLookX,
       petLookZ: this.petLookZ,
-      sheltered: this.sheltered
+      sheltered: this.sheltered,
+      waterDepth: this.waterDepth,
+      waterKind: this.waterKind
     };
   }
 }

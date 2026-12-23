@@ -1,28 +1,63 @@
-import { sampleTerrain } from '../../model/world/TerrainSampler.ts';
-import type { WorldSnapshot } from '../../model/world/WorldModel.ts';
-import { findLakeShorePoint, LAKE_CENTER } from './WildlifePerches.ts';
 import * as THREE from 'three';
-import { playSafe, STABLE_HAY_POS, STABLE_TROUGH_POS, type ManagedAnimal } from './WildlifeTypes.ts';
+import { getOasisBoulders } from '../../model/world/data/WildRocksLayout.ts';
+import { sampleTerrainHeight } from '../../model/world/TerrainSampler.ts';
+import { sampleWaterAt } from '../../model/world/WaterZones.ts';
+import type { WorldSnapshot } from '../../model/world/WorldModel.ts';
+import { pushExternalWaterSplash } from './WaterRippleSimulator.ts';
+import { computeWaterEscapeTarget, findLakeShorePoint, LAKE_CENTER, steerPointOutsideWater } from './WildlifePerches.ts';
+import { clamp, playSafe, STABLE_HAY_POS, STABLE_TROUGH_POS, type ManagedAnimal } from './WildlifeTypes.ts';
 
 const wildSnakeLook = new THREE.Vector3();
+const swimPosScratch = new THREE.Vector3();
+const swimVelScratch = new THREE.Vector3();
 
 export function tickSwimmerOrReptile(c: ManagedAnimal, snap: WorldSnapshot, dt: number): void {
   const a = c.animal;
   if (!a || c.lifeState === 'dead') return;
 
   if (c.role === 'swimmer') {
-    c.phase += dt * 0.42;
-    const tx = LAKE_CENTER.x + Math.cos(c.phase) * c.roamRadius;
-    const tz = LAKE_CENTER.z + Math.sin(c.phase * 1.35) * c.roamRadius;
-    const heading = Math.atan2(tx - a.position.x, tz - a.position.z);
+    c.phase += dt * 0.38;
+    let tx = LAKE_CENTER.x + Math.cos(c.phase) * c.roamRadius;
+    let tz = LAKE_CENTER.z + Math.sin(c.phase * 1.35) * c.roamRadius;
+    for (const b of getOasisBoulders()) {
+      const dx = tx - b.x;
+      const dz = tz - b.z;
+      const minR = b.mainR + 1.1;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < minR * minR && dSq > 0.001) {
+        const d = Math.sqrt(dSq);
+        tx = b.x + (dx / d) * minR;
+        tz = b.z + (dz / d) * minR;
+      }
+    }
+    const bed = sampleTerrainHeight(tx, tz);
+    const ty = clamp(-1.35 + Math.sin(c.phase * 1.9) * 0.85, bed + 0.45, LAKE_CENTER.waterY - 0.38);
+    const vx = tx - a.position.x;
+    const vy = ty - a.position.y;
+    const vz = tz - a.position.z;
+    const heading = Math.atan2(vx, vz);
     c.timer -= dt;
     if (c.timer <= 0) {
       c.timer = 6 + (c.seed % 5);
       playSafe(a, 'burst');
     }
-    a.move({ speed: a.gears.walk ?? 1.4, heading });
+    swimPosScratch.set(tx, ty, tz);
+    swimVelScratch.set(vx, vy, vz);
+    a.follow(swimPosScratch, swimVelScratch, { heading });
     a.update(dt);
     return;
+  }
+
+  if (c.role === 'reptile') {
+    const rw = sampleWaterAt(a.position.x, a.position.z);
+    if (rw.kind !== 'none' && rw.depth > 0.08) {
+      c.actionLockTimer = 0;
+      computeWaterEscapeTarget(a.position.x, a.position.z, c.target);
+      a.moveTo(c.target, { speed: (a.gears.slither ?? a.gears.crawl ?? 0.65) * 1.25 });
+      pushExternalWaterSplash(a.position.x, a.position.z, -0.16);
+      a.update(dt);
+      return;
+    }
   }
 
   if (c.actionLockTimer > 0) {
@@ -66,7 +101,7 @@ export function tickSwimmerOrReptile(c: ManagedAnimal, snap: WorldSnapshot, dt: 
           playSafe(a, 'eat');
         } else {
           a.lookAt(null);
-          c.target.set(sx, sampleTerrain(sx, sz).height, sz);
+          steerPointOutsideWater(a.position.x, a.position.z, sx, sz, c.target, 2.2);
           a.moveTo(c.target, { speed: a.gears.slither ?? a.gears.crawl ?? 0.58 });
         }
         c.timer = 4.5 + (c.seed % 4);
@@ -126,14 +161,14 @@ export function tickDomestic(d: ManagedAnimal, snap: WorldSnapshot, dt: number):
       if (d.kind !== 'horse') {
         const rx = STABLE_HAY_POS.x + Math.cos(d.phase) * 1.5;
         const rz = STABLE_HAY_POS.z + Math.sin(d.phase) * 1.5;
-        d.target.set(rx, sampleTerrain(rx, rz).height, rz);
+        d.target.set(rx, sampleTerrainHeight(rx, rz), rz);
         a.moveTo(d.target, { speed: a.gears.walk ?? 1.8 });
       }
       playSafe(a, 'eat');
     } else {
       const rx = d.homeX + Math.cos(d.phase) * d.roamRadius;
       const rz = d.homeZ + Math.sin(d.phase * 1.3) * d.roamRadius;
-      d.target.set(rx, sampleTerrain(rx, rz).height, rz);
+      d.target.set(rx, sampleTerrainHeight(rx, rz), rz);
       const spd = d.kind === 'dog' ? (a.gears.trot ?? a.gears.walk ?? 3.2) : (a.gears.walk ?? 1.8);
       a.moveTo(d.target, { speed: spd });
     }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { WATER_FRAG_SHADER, WATER_VERT_SHADER } from './StylizedWaterGlsl.ts';
+import { buildWaterCoreVert, WATER_FRAG_SHADER } from './StylizedWaterGlsl.ts';
+import { WATER_SURFACE_PRESETS, type WaterBiomeId, type WaterSurfacePreset } from './WaterPresets.ts';
 import { SHARED_LAKE_REFLECTION } from './WaterPlanarReflection.ts';
 import { SHARED_WATER_RIPPLES } from './WaterRippleSimulator.ts';
 import { CURVE_UNIFORMS } from './WorldCurveShader.ts';
@@ -30,21 +31,95 @@ export function createWaterSkyUniforms(): WaterSkyUniforms {
 
 export const SHARED_WATER_SKY: WaterSkyUniforms = createWaterSkyUniforms();
 
+export interface WaterTextureBundle {
+  readonly waterNor: THREE.Texture;
+  readonly waterCaustics: THREE.Texture;
+  readonly marshAlgae?: THREE.Texture;
+  readonly waterFoam?: THREE.Texture;
+}
+
 export interface StylizedWaterOptions {
   readonly waveScale?: number;
+  readonly normalAmp?: number;
+  readonly flowSpeed?: number;
   readonly shallowColor?: number;
   readonly deepColor?: number;
   readonly sssColor?: number;
+  readonly extinction?: readonly [number, number, number];
   readonly inflowPos?: THREE.Vector2;
   readonly hasInflow?: boolean;
   readonly marshMix?: number;
   readonly marshAlgae?: THREE.Texture;
   readonly waterFoam?: THREE.Texture;
   readonly enablePlanarRefl?: boolean;
+  readonly hasVertexDepth?: boolean;
+  readonly defaultDepth?: number;
+  readonly opacityRange?: readonly [number, number];
 }
 
 function hexToVec3(hex: number): THREE.Vector3 {
   return new THREE.Vector3(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255);
+}
+
+function buildWaterFromPreset(
+  preset: WaterSurfacePreset,
+  textures: WaterTextureBundle,
+  sky: WaterSkyUniforms,
+  opts: StylizedWaterOptions = {}
+): THREE.ShaderMaterial {
+  const hasDepth = opts.hasVertexDepth ?? false;
+  const ext = opts.extinction ?? preset.extinction;
+  const opRange = opts.opacityRange ?? [preset.opacityMin, preset.opacityMax];
+  const useRefl = opts.enablePlanarRefl ?? preset.enablePlanarRefl;
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      ...sky,
+      uCamPos: CURVE_UNIFORMS.uCamPos,
+      uPlanetRadius: CURVE_UNIFORMS.uPlanetRadius,
+      uWaveScale: { value: opts.waveScale ?? preset.waveScale },
+      uSwellVar: { value: preset.swellVar },
+      uNormalAmp: { value: opts.normalAmp ?? preset.normalAmp },
+      uFlowSpeed: { value: opts.flowSpeed ?? preset.flowSpeed },
+      uFlowMode: { value: preset.flowMode },
+      uDefaultDepth: { value: opts.defaultDepth ?? preset.defaultDepth },
+      uShallowColor: { value: hexToVec3(opts.shallowColor ?? preset.shallowColor) },
+      uDeepColor: { value: hexToVec3(opts.deepColor ?? preset.deepColor) },
+      uSssColor: { value: hexToVec3(opts.sssColor ?? preset.sssColor) },
+      uExtinct: { value: new THREE.Vector3(ext[0], ext[1], ext[2]) },
+      uCausticStrength: { value: preset.causticStrength },
+      uSssStrength: { value: preset.sssStrength },
+      uFresnelPow: { value: preset.fresnelPower },
+      uReflStrength: { value: preset.reflStrength },
+      uFoamStrength: { value: preset.foamStrength },
+      uShoreFoamStrength: { value: preset.shoreFoamStrength },
+      uOpacityRange: { value: new THREE.Vector2(opRange[0], opRange[1]) },
+      uInflowPos: { value: opts.inflowPos ?? new THREE.Vector2() },
+      uHasInflow: { value: opts.hasInflow ? 1.0 : 0.0 },
+      uMarshMix: { value: opts.marshMix ?? preset.marshMix },
+      uWaterNor: { value: textures.waterNor },
+      uCaustics: { value: textures.waterCaustics },
+      uMarshAlgae: { value: opts.marshAlgae ?? textures.marshAlgae ?? textures.waterCaustics },
+      uWaterFoam: { value: opts.waterFoam ?? textures.waterFoam ?? textures.waterCaustics },
+      ...SHARED_WATER_RIPPLES,
+      uReflTex: SHARED_LAKE_REFLECTION.uReflTex,
+      uReflMatrix: SHARED_LAKE_REFLECTION.uReflMatrix,
+      uReflMix: useRefl ? SHARED_LAKE_REFLECTION.uReflMix : { value: 0.0 }
+    },
+    vertexShader: buildWaterCoreVert(hasDepth),
+    fragmentShader: WATER_FRAG_SHADER,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+}
+
+export function createWaterMaterial(
+  presetId: WaterBiomeId,
+  textures: WaterTextureBundle,
+  sky: WaterSkyUniforms = SHARED_WATER_SKY,
+  opts: StylizedWaterOptions = {}
+): THREE.ShaderMaterial {
+  return buildWaterFromPreset(WATER_SURFACE_PRESETS[presetId], textures, sky, opts);
 }
 
 export function createStylizedWaterMaterial(
@@ -53,31 +128,9 @@ export function createStylizedWaterMaterial(
   sky: WaterSkyUniforms,
   opts: StylizedWaterOptions = {}
 ): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      ...sky,
-      uCamPos: CURVE_UNIFORMS.uCamPos,
-      uPlanetRadius: CURVE_UNIFORMS.uPlanetRadius,
-      uWaveScale: { value: opts.waveScale ?? 1.0 },
-      uShallowColor: { value: hexToVec3(opts.shallowColor ?? 0x0eb5d4) },
-      uDeepColor: { value: hexToVec3(opts.deepColor ?? 0x0a56c7) },
-      uSssColor: { value: hexToVec3(opts.sssColor ?? 0x1be8cb) },
-      uInflowPos: { value: opts.inflowPos ?? new THREE.Vector2() },
-      uHasInflow: { value: opts.hasInflow ? 1.0 : 0.0 },
-      uMarshMix: { value: opts.marshMix ?? 0.0 },
-      uWaterNor: { value: waterNor },
-      uCaustics: { value: causticsTex },
-      uMarshAlgae: { value: opts.marshAlgae ?? causticsTex },
-      uWaterFoam: { value: opts.waterFoam ?? causticsTex }
-      , ...SHARED_WATER_RIPPLES,
-      uReflTex: SHARED_LAKE_REFLECTION.uReflTex,
-      uReflMatrix: SHARED_LAKE_REFLECTION.uReflMatrix,
-      uReflMix: opts.enablePlanarRefl ? SHARED_LAKE_REFLECTION.uReflMix : { value: 0.0 }
-    },
-    vertexShader: WATER_VERT_SHADER,
-    fragmentShader: WATER_FRAG_SHADER,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide
+  const presetId: WaterBiomeId = (opts.marshMix ?? 0) > 0.5 ? 'marsh' : 'lake';
+  return createWaterMaterial(presetId, { waterNor, waterCaustics: causticsTex }, sky, {
+    hasVertexDepth: true,
+    ...opts
   });
 }

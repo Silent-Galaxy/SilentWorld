@@ -33,6 +33,10 @@ export const FA_LOCALE: LocaleDict = {
   mapResetView: 'نمای پیش‌فرض',
   mapGoClose: 'مسیریابی و بستن [M]',
   mapLineOn: 'خط راهنما: روشن',
+  mapTeleportBtn: '⚡ تلپورت',
+  mapTeleportToast: 'تلپورت به نقطه انتخابی انجام شد!',
+  mapElevLabel: 'ارتفاع',
+  mapDepthLabel: 'عمق',
   mapLineOff: 'خط راهنما: خاموش',
   mapFlyBtn: 'پرواز [F]',
   mapFlyActive: 'در حال پرواز [F]',
@@ -72,6 +76,7 @@ export const FA_LOCALE: LocaleDict = {
   viewDistance: 'مسافت دید (متر)',
   chunkRadius: 'شعاع بارگذاری نقشه',
   bloomEnabled: 'درخشش نور (Bloom)',
+  waterReflection: 'بازتاب واقعی آب (دریاچه و مرداب)',
   fsrSharpen: 'افزایش وضوح FSR-CAS',
   sharpenStrength: 'شدت تیزی تصویر (CAS)',
   adaptiveRes: 'تنظیم خودکار وضوح (حفظ FPS)',
@@ -108,7 +113,7 @@ export const FA_LOCALE: LocaleDict = {
     interact: 'سوار/پیاده', camera: 'دوربین', fly: 'پرواز', lights: 'چراغ'
   },
   controlsHints: {
-    foot: 'WASD حرکت | Shift دویدن | C/Ctrl نشستن | M نقشه | F پرواز | H غذا به اسب | B گاراژ/حیوان | E سوار/بوتیک | V دوربین | Esc تنظیمات',
+    foot: 'WASD حرکت | Shift دویدن | C نشستن | Q غواصی | M نقشه | F پرواز | H غذا به اسب | B گاراژ/حیوان | E سوار/بوتیک | V دوربین | Esc تنظیمات',
     fly: 'WASD پرواز | Space اوج‌گیری | Q فرود | Shift بوست سرعت | F خروج از پرواز | V دوربین | T زمان',
     car: 'W/S گاز و ترمز | A/D فرمان | Space ترمزدستی | M نقشه | H چراغ | G هندلینگ | V دوربین | R صاف‌کردن | E پیاده',
     horse: 'W/S حرکت | A/D هدایت | Shift تاخت | Space پرش | M نقشه | V دوربین | R صاف‌کردن | E پیاده',

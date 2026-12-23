@@ -8,7 +8,7 @@
 - World: `4096m x 4096m` (`half=2048`), Chunk: `128m` (`32x32` segs), Seed: `42077`, Spawn: `(0, 22)`
 <!-- SYNC:END:WORLD_META -->
 - Axes: `+X` East, `+Y` Up, `+Z` South, `-Z` North (`1 unit = 1m`).
-- Elevation (`TerrainSampler.ts` + `AlpineMountainData.ts`): `UrbanFlat |x|,|z|<=268 (y=0)` -> `Rolling (>268)` + `Mountains (dist 440..960m, peak ~58m)` + `Mount Silent Alpine Peak (-228.48,-919.31 r=335m, peak ~765m, 3 waterfalls -> Marsh -152,-660)` -> `SurfaceZones` -> `Roads + central_ring`.
+- Elevation (`TerrainSampler.ts` + `AlpineMountainData.ts`): `UrbanFlat |x|,|z|<=268 (y=0)` -> `Rolling (>268)` + `Mountains (dist 440..960m, peak ~58m)` + `Mount Silent Alpine Peak (-228.48,-919.31 r=335m, peak ~765m, 3 waterfalls -> Marsh -152,-660 -> Valley River & 2 Arch Bridges -> 6.8m Plaza Waterfront Lake & Pier)` -> `SurfaceZones` -> `Roads + central_ring`.
 - Prop Rules (`ChunkDataBuilder.ts`): Trees/lamps skip road (`pad 4.8m`), `sand`/`mud`, `zoneId !== null`, `slope > 0.7`.
 - FPS Budget: Mobile `low` (`dpr<=0.9, chunkRadius=1, viewDist=280`); Desktop `medium` (`dprScale=0.9, viewDist=380`); `InstancedMesh` props, static merge, forward-cone cull, ZERO allocs in 60Hz ticks, NO `backdrop-filter`.
 
@@ -22,7 +22,7 @@
 | `west_mud_flats` | circle r=48 | -188..-92 | 62..158 | 0.14 | mud |
 | `ranch_stable` | rect 22.2x30 | 40.8..63 | 10.75..40.75 | 0 | mud |
 | `ranch_pasture` | rect 22x32 | 63..85 | 9.75..41.75 | 0 | grass |
-| `wild_oasis_lake` | circle r=42 | -382..-298 | -152..-68 | -1.6 | sand |
+| `wild_oasis_lake` | circle r=42 | -382..-298 | -152..-68 | -7.2 | sand |
 | `wardrobe_boutique` | rect 12x11 | -50.25..-38.25 | 16.51..27.51 | 0.02 | cobble |
 | `city_zoo` | rect 92x76 | -106.5..-14.5 | 36..112 | 0 | grass |
 | `amusement_park` | rect 104x96 | 634..738 | -631..-535 | 34.5 | cobble |

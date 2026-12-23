@@ -117,7 +117,7 @@ export const SURFACE_ZONES: readonly SurfaceZone[] = [
     z: -110,
     radius: 42,
     surface: 'sand',
-    flattenY: -1.6
+    flattenY: -7.2
   },
   {
     id: 'wardrobe_boutique',

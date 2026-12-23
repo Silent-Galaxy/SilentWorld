@@ -34,12 +34,14 @@ export class TouchLayoutEditor {
     this.editing = editing;
     let nextSettings = settings;
     if (editing && !settings.touchLayoutCustomized) {
-      const std = computeStandardTouchLayout(window.innerWidth, window.innerHeight, settings.touchScale);
+      const vw = this.root.clientWidth || window.visualViewport?.width || window.innerWidth;
+      const vh = this.root.clientHeight || window.visualViewport?.height || window.innerHeight;
+      const std = computeStandardTouchLayout(vw, vh, settings.touchScale);
       const next = { ...settings.touchLayout };
       for (const k of Object.keys(std) as TouchControlId[]) {
         next[k] = {
-          xPct: (std[k].x / Math.max(1, window.innerWidth)) * 100,
-          yPct: (std[k].y / Math.max(1, window.innerHeight)) * 100
+          xPct: (std[k].x / Math.max(1, vw)) * 100,
+          yPct: (std[k].y / Math.max(1, vh)) * 100
         };
       }
       nextSettings = { ...settings, touchLayout: next };
@@ -61,7 +63,9 @@ export class TouchLayoutEditor {
   ): void {
     const sc = settings.touchScale;
     const useCustom = settings.touchLayoutCustomized || this.editing;
-    const std = computeStandardTouchLayout(window.innerWidth, window.innerHeight, sc);
+    const vw = this.root.clientWidth || window.visualViewport?.width || window.innerWidth;
+    const vh = this.root.clientHeight || window.visualViewport?.height || window.innerHeight;
+    const std = computeStandardTouchLayout(vw, vh, sc);
     const place = (el: HTMLElement, id: TouchControlId): void => {
       const custom: TouchButtonLayout = settings.touchLayout[id] ?? DEFAULT_TOUCH_LAYOUT[id];
       el.style.left = useCustom ? `${custom.xPct}%` : `${std[id].x}px`;

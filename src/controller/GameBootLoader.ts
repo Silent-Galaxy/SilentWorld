@@ -52,7 +52,9 @@ export async function runGameBootSequence(
   overlay.setProgress(82, 'models', t.loadingStageModels, 'NPCs & Ranch');
   await sceneMgr.whenAmbientEntitiesReady();
   overlay.setProgress(84, 'models', t.loadingStageModels, 'Zoo Aviary & Habitat');
-  await sceneMgr.prewarmZoo(-41, 63, isMobileDevice() ? 4 : 12, 5000);
+  if (!world.isBlankPlanet()) {
+    await sceneMgr.prewarmZoo(-41, 63, isMobileDevice() ? 4 : 12, 5000);
+  }
   overlay.setProgress(86, 'shaders', t.loadingStageShaders, 'GPU Textures & Shaders');
   await sceneMgr.warmupShaders(world.getSnapshot(), (pct, detail) => {
     overlay.setProgress(pct, 'shaders', t.loadingStageShaders, detail);

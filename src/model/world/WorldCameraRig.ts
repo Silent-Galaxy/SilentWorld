@@ -14,6 +14,15 @@ export interface CameraPose {
 export class WorldCameraRig {
   public yaw = 0;
   public pitch = -0.16;
+  public creatorZoomDist = 0;
+  public spaceViewActive = false;
+
+  public adjustCreatorZoom(deltaY: number): void {
+    const cur = this.creatorZoomDist > 0 ? this.creatorZoomDist : 12;
+    const factor = deltaY > 0 ? 1.14 : 0.88;
+    const maxZ = this.spaceViewActive ? 1400 : 220;
+    this.creatorZoomDist = clamp(cur * factor, 3.5, maxZ);
+  }
   private orbitOffsetYaw = 0;
   private idleMouseTimer = 0;
   private smoothX = 0;
@@ -137,14 +146,15 @@ export class WorldCameraRig {
           camPitch: this.pitch
         };
       }
-      const dist = 3.45 + Math.min(0.45, speedMs * 0.045) + (grounded ? 0 : 0.75);
-      const horiz = Math.cos(this.pitch * 0.65);
+      const customDist = this.spaceViewActive ? Math.max(120, this.creatorZoomDist || 360) : this.creatorZoomDist;
+      const dist = customDist > 0 ? customDist : 3.45 + Math.min(0.45, speedMs * 0.045) + (grounded ? 0 : 0.75);
+      const horiz = Math.cos(this.pitch * (customDist > 0 ? 0.92 : 0.65));
       const targetX = x + Math.sin(this.yaw) * dist * horiz;
       const targetZ = z + Math.cos(this.yaw) * dist * horiz;
-      const strideFlow = Math.sin(stridePhase * 2) * 0.014 * moving;
-      const postureDrop = crouchBlend * 0.42 + slideBlend * 0.56;
-      const targetY = y + 1.6 - postureDrop - landImpact * 0.14 + strideFlow - Math.sin(this.pitch) * dist * 0.85;
-      const safeY = Math.max(sampleTerrainHeight(targetX, targetZ) + 0.55, targetY);
+      const strideFlow = customDist > 0 ? 0 : Math.sin(stridePhase * 2) * 0.014 * moving;
+      const postureDrop = customDist > 0 ? 0 : crouchBlend * 0.42 + slideBlend * 0.56;
+      const targetY = y + 1.6 - postureDrop - landImpact * 0.14 + strideFlow - Math.sin(this.pitch) * dist * (customDist > 0 ? 0.95 : 0.85);
+      const safeY = this.spaceViewActive ? targetY : Math.max(sampleTerrainHeight(targetX, targetZ) + 0.6, targetY);
       return { camX: targetX, camY: safeY, camZ: targetZ, camYaw: this.yaw, camPitch: this.pitch };
     }
 

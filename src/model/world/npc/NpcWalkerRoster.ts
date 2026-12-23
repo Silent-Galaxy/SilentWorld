@@ -38,6 +38,7 @@ export interface NpcPersonSnapshot {
   readonly activity: NpcActivity;
   readonly phaseClock: number;
   readonly sheltered?: boolean;
+  readonly skinKey?: string;
 }
 
 export interface NpcWalkerAgent {

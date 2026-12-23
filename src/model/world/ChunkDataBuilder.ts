@@ -2,8 +2,11 @@ import { getChunkBounds } from '../../core/SpatialGrid3D.ts';
 import { isNearAlpineMountain, sampleAlpineMountain } from './AlpineMountainData.ts';
 import { fbm2D, hash2D } from './Noise2D.ts';
 import { distanceToSegment2D, sampleTerrain } from './TerrainSampler.ts';
+import { isOnWaterwayBridgeDeck, isUnderWaterwayBridge } from './WaterwayLayout.ts';
+import { sampleWaterAt } from './WaterZones.ts';
 import { WORLD_CONFIG } from './WorldConfig.ts';
 import { ROAD_SEGMENTS } from './data/SurfaceZones.ts';
+import { getCreatorFoliageInBounds, isBlankPlanetActive } from '../creator/CreatorWorldState.ts';
 
 export type TreeSpecies = 'broadleaf' | 'pine' | 'cypress';
 
@@ -69,6 +72,14 @@ export function buildChunkData(cx: number, cz: number, key: string): ChunkModelD
   const bounds = getChunkBounds(cx, cz, chunkSize);
   const trees: TreeProp[] = [];
   const lamps: LampProp[] = [];
+  const painted = getCreatorFoliageInBounds(bounds.minX, bounds.minZ, bounds.maxX, bounds.maxZ);
+  for (let i = 0; i < painted.length; i++) {
+    const pt = painted[i];
+    trees.push({ x: pt.x, y: pt.y, z: pt.z, scale: pt.scale, rotY: pt.rotY, species: pt.species, tint: pt.tint });
+  }
+  if (isBlankPlanetActive()) {
+    return { key, cx, cz, minX: bounds.minX, minZ: bounds.minZ, trees, lamps };
+  }
 
   for (const pt of PLAZA_TREES) {
     if (pt.x >= bounds.minX && pt.x < bounds.maxX && pt.z >= bounds.minZ && pt.z < bounds.maxZ) {
@@ -95,7 +106,7 @@ export function buildChunkData(cx: number, cz: number, key: string): ChunkModelD
         const lx = bx + nx * lampOff * side;
         const lz = bz + nz * lampOff * side;
         if (lx < bounds.minX || lx >= bounds.maxX || lz < bounds.minZ || lz >= bounds.maxZ) continue;
-        if (isInsideOtherRoad(lx, lz, 1.6, road)) continue;
+        if (isInsideOtherRoad(lx, lz, 1.6, road) || isOnWaterwayBridgeDeck(lx, lz) || isUnderWaterwayBridge(lx, lz)) continue;
         const lSamp = sampleTerrain(lx, lz);
         if (lSamp.zoneId === 'central_plaza' || lSamp.zoneId === 'helipad_central') continue;
         lamps.push({ x: lx, y: lSamp.height, z: lz, yaw: Math.atan2(-nx * side, -nz * side) });
@@ -111,9 +122,9 @@ export function buildChunkData(cx: number, cz: number, key: string): ChunkModelD
         const tx = bx + nx * treeOff * side;
         const tz = bz + nz * treeOff * side;
         if (tx < bounds.minX || tx >= bounds.maxX || tz < bounds.minZ || tz >= bounds.maxZ) continue;
-        if (isInsideOtherRoad(tx, tz, 3.2, road)) continue;
+        if (isInsideOtherRoad(tx, tz, 3.2, road) || isOnWaterwayBridgeDeck(tx, tz) || isUnderWaterwayBridge(tx, tz)) continue;
         const tSamp = sampleTerrain(tx, tz);
-        if (tSamp.surface === 'sand' || tSamp.surface === 'mud' || tSamp.zoneId !== null) continue;
+        if (tSamp.surface === 'sand' || tSamp.surface === 'mud' || tSamp.zoneId !== null || sampleWaterAt(tx, tz, tSamp.height).kind !== 'none') continue;
         const r = hash2D(Math.round(tx), Math.round(tz), seed + 512);
         trees.push({
           x: tx,
@@ -149,7 +160,7 @@ export function buildChunkData(cx: number, cz: number, key: string): ChunkModelD
       if (grove < (nearAlpine ? 0.33 : 0.39)) continue;
 
       const sample = sampleTerrain(x, z);
-      if (sample.surface !== 'grass' || sample.zoneId !== null || sample.height > 345) continue;
+      if (sample.surface !== 'grass' || sample.zoneId !== null || sample.height > 345 || sampleWaterAt(x, z, sample.height).kind !== 'none') continue;
       if (nearAlpine) {
         const alp = sampleAlpineMountain(x, z, sample.height);
         if (alp.streamMask > 0.14 || alp.marshMask > 0.36 || alp.snowMask > 0.25 || alp.roadMask > 0.05 || alp.skiMask > 0.05 || alp.stairMask > 0.05) continue;

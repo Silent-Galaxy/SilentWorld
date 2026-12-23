@@ -12,7 +12,7 @@
 [![Vite](https://img.shields.io/badge/Build-Vite_8-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
 [![Cloudflare Workers](https://img.shields.io/badge/Hosted-Cloudflare_Workers-F38020?logo=cloudflare&logoColor=white)](https://silent-world.amiralisalehpoor.workers.dev)
 [![Bilingual](https://img.shields.io/badge/UI-Persian_RTL_%2F_English_LTR-10B981)](#bilingual--spatial-hud-design)
-[![Version](https://img.shields.io/badge/Version-0.2.0-0EA5E9)](#-whats-new--release-history)
+[![Version](https://img.shields.io/badge/Version-0.4.2-0EA5E9)](#-whats-new--release-history)
 
 </div>
 
@@ -67,8 +67,46 @@ You spawn in a sunlit plaza surrounded by rolling hills, paved highways, and off
 
 ## 🚀 What's New & Release History
 
+### `v0.4.2` — Steep-Alpine Water Fix (`STUDIO-WATER-01`), Biome Blending Preservation & Studio Macro Split
+- **Steep-Alpine `lake` & `river` Polish (`AiMacroWater.ts` + `CreatorWaterMesh.ts`)**: Added level shoreline rims (`rimY` cut-and-fill embankments), deeper submerged channel/bowl carving, monotonic downhill river grading + `WATER_STEP_M` water bounds with existing-water junction protection, and fixed `CreatorWaterMesh.ts` pulling shoreline corners uphill onto steep cliffs (`groundH < avgY - 1.6`).
+- **Biome Blending & Studio DSL Improvements (`AlpineTerrainShader.ts` + `CreatorWorldState.ts` + `WorldPatchDsl.ts`)**: Preserved painted `grass`/`sand`/`mud`/`cobble` biomes on high/steep Blank Planet `alpine` slopes, normalized base & shader terrain weights, and forwarded water style + `tag`/`note`/positional `biome` options in `WorldPatchDsl.ts`.
+- **Modular `<= 200`-Line Creator Pipeline (`AiOpsExecutor.ts` + `AiMacroRunner.ts`)**: Split `AiOpsExecutor.ts` and `AiMacroTerrain.ts` into clean `<= 200`-line modules (`AiMacroRunner.ts`, `AiMacroWater.ts`) with an acyclic dependency DAG and cleaned up `AiMagicPromptBuilder.ts`.
+
+### `v0.4.1` — Self-Contained AI Magic Prompt, AI Ops v2 Macros, Named World Tags & Blank-Planet Wildlife/NPCs
+- **Zero-Code-Read AI Magic Prompt (`AiMagicPromptBuilder.ts`)**: Upgraded Studio's AI Copy export into a self-contained prompt containing the live planet/player pose, saved named `tags`, occupied Earth roads/zones (`SurfaceZones` SSOT) to prevent collisions, and the compact AI Ops v2 DSL cheatsheet so fresh AI chats can generate valid world-building JSON immediately.
+- **AI Ops v2 & Macro Builders (`AiOpsExecutor.ts` + `AiMacroTerrain.ts`)**: Added live active-planet patching (`planet` preset, gravity, sky/fog + Rapier/chunk reload), `timeHours`, `clear`, polyline `ridge` (mountain ranges/canyons), directional `river` carving + water flow, one-line `sea` flooding, smart `pour` (`fillY`/`repeat`), and `drain`.
+- **Blank-Planet Animals, NPCs & Named Tags (`CreatorTagsAndSpawns.ts` + `WorldAiSpawnHelper.ts`)**: Fixed custom animal/bird rendering on blank planets (`EntityViewsManager` + `WildlifeManager.updateCustomOnly`), added custom patrol/shopkeeper NPCs (`NpcHumanViews` `skinKey`), per-planet spawn persistence, and reusable `tag` / `"at"` spatial anchors (`island_1`, `shop_1`, etc.).
+
+### `v0.4.0` — Seeded Planet Surfaces, Hydraulic Water Pour/Drain, Forest Scatter, M3 Space Navigator & AiPatch Ops
+- **Real Seeded Planet Surfaces & Studio Grid (`PlanetTerrainBase.ts` + `TerrainShaderChunks.ts`)**: Added 5 planet surface presets (`rolling`, `flat`, `canyon`, `archipelago`, `alpine`) driven by `PlanetDef.seed` + custom planet sky/fog tinting in `SkyAtmosphere`, plus a zero-sampler toggleable `10m`/`50m` Studio Grid and terrain-hugging brush gizmo (`CreatorSceneHelper.ts`).
+- **Hydraulic Basin Water Pour & Forest Scatter (`CreatorWaterGrid.ts` + `CreatorWaterMesh.ts` + `CreatorFoliageGrid.ts`)**: Pour water downhill into dug craters/valleys with volume-conserving flood-fill, live wave height/speed & shallow/deep color sliders, full swimming/buoyancy/underwater/ripple physics (`WaterZones`, `WaterRippleSimulator`), and instanced `Broadleaf`/`Pine`/`Cypress` forest painting.
+- **Clear M3 Space Solar System Navigator (`PlanetGlobeView.ts` + `SpaceNavigatorOverlay.ts`)**: Fixed orbital coordinates, visible orbital & selection rings, live ghost spawn preview when creating planets, screen-projected M3 Planet Beacon Chips (`🎯 Focus` / `🛬 Enter` + off-screen direction arrows), and clean `MAP-SYNC` Blank Planet map isolation.
+- **AiPatch-Native Studio Workflow (`AiPatchExporter.ts`)**: One-click `AiPatch` Game Spec export + live **Apply AI Ops JSON** importer in the Studio Save/AI tab to build terrain, lakes, forests, and planets directly from AI JSON.
+
+### `v0.3.0` — Isolated World Creator Studio (`/studio.html`), `O(1)` 4m Sculpt/Copy-Paste Engine, Space Planets & WoW Cartographic Map
+- **Isolated World Creator Studio (`studio.html` + `B` + `src/model/creator/`)**: Launched a real-engine multi-entry studio (`/studio.html` boots straight onto a clean Blank Planet; main game `/` remains untouched with `[B]` toggle). Features a `Material Design 3` Top Bar + Tool Rail + 3-Tab Inspector (`Brush` / `Space` / `Save`), detached damped Free-Fly Editor Camera (no character obstruction, right-drag orbit, wheel zoom, zero PointerLock capture), and one-click **`👤 Play Character`** drop-in.
+- **`O(1)` Sparse `4m` Terrain Grid & Cross-Planet Copy/Paste (`CreatorTerrainGrid.ts` + `CommandBus.ts`)**: Instant Raise, Dig, Flatten, 3x3 Gaussian Smooth, Biome Painting, and Lock Target Y with C2 quintic edge softness (`Radius 4–250m`, `Strength 0.5–80`), single-stroke Undo/Redo, visual-only fast drag updates (physics/map sync on release), `localStorage` auto-save + JSON Save/Load/Export + `WORLD_AI_SUMMARY.md`.
+- **Clean Blank Planet Shader Mask & Space Planets (`TerrainShaderChunks.ts` + `PlanetGlobeView.ts`)**: Added `uEarthDetailsMask` to strip Earth roads/wet-shores on blank planets, isolated Blank Planet entity/detail spawning (`🐾 Details`), fixed-coordinate 3D planets in outer space with configurable orbit distance/radius + Space Orbit (`[G]`) and click-in-space planet landing.
+- **WoW-Inspired Cartographic & Bathymetric World Map (`WorldMapPalette.ts` + `WorldMapTopoCache.ts`)**: Upgraded map to a tiled `invalidateMapTopoRect`-ready cache with sunlit hypsometric land palette, NW 3D hillshade, shoreline rim, deep bathymetry 2m contours, compass rose, M3 Schematic/Labels chips, and double-click / click-to-teleport.
+
+### `v0.2.3` — Waterfall LOD Impostor, Fixed Valley Gorge & Bridges, Broad 6.8m Plaza Lake & Topo-Bathymetric Map + Teleport
+- **Waterfall Distance Impostor & Gorge Fix (`AlpineWaterImpostor.ts` + `WaterwayLayout.ts`)**: Replaced buggy 1 km distant waterfall shader rendering with a zero-cost distant hide (`> 660m`), a single-draw-call static waterfall mist impostor (`285–660m`), and full animated 3D cascades up close (`<= 335m`); sculpted a continuous mountain-to-valley river gorge (`MARSH_WATERWAY_PATH`) with flush `y = 0` plain banks, rebuilt both stone arch bridges (`bridge_ave_north`, `bridge_ring_north`) with zero asphalt z-fighting, broadened the deep `6.8m` Plaza Waterfront Lake with a walkable lakeside viewing pier looking toward Mount Silent, and kept `ScenicWaterwayView.ts` + `AlpineMountainView.ts` cleanly under 200 lines.
+- **Material Design 3 Topographic & Bathymetric World Map + Teleport (`WorldMapTopoCache.ts` + `WorldMapPanel.ts`)**: Added cached NW-hillshaded elevation relief, 25m/100m contour lines, shallow-to-deep bathymetric water coloring, waterfall/river/bridge/pier schematics, cursor elevation & water depth readouts, and instant **`⚡ Teleport`** (`WorldModel.teleportTo`) across foot/mount/fly states.
+- **Creator Studio Standards (`AGENTS.md` §20 & `CREATOR-01`)**: Registered the declarative pure-TS JSON World-Ops & AI-bake standard as Priority #1 for live terrain/lake/mountain/tunnel sculpting, wave sliders, road/city repeat patterns, custom planets, and rig/steering/lighting test tools.
+
+### `v0.2.2` — Unified Inherited Water Engine (`WATER-UNIFY`), Sky Aquarium & Frog Pond Optics, Swim & Underwater Polish
+- **Single Inherited Water Core & Connected Plaza Waterway (`WaterPresets.ts` + `WaterwayLayout.ts` + `ScenicWaterwayView.ts`)**: Consolidated all surface and volumetric water shaders into one iterative Gerstner/Beer-Lambert/Caustic/Snell-TIR architecture with OOP preset inheritance (`sea`, `plains_river`, `lake`, `marsh`, `city_marsh`, `stream_waterfall`, `aquarium_surface`, `frog_pond`, `trough`), wave-group swell variability (`uSwellVar`), domain-warped procedural normals/caustics, and connected Mount Silent's waterfalls into Alpine Marsh and down through two drivable stone arch bridges straight to a Plaza Waterfront Marsh-Lagoon.
+- **Sky Aquarium & Frog Paludarium Fixes**: Added normalized tube cross-section depth (`SkyAquariumGeo`), day/sunset/night sky sync, flowing volumetric caustics, and 6 confined oxygen diffuser plumes in `ZooSkyAquarium`; constrained `ZOO_FROG_PALUDARIUM` water walls/meniscus strictly to the pond zone with emerald optics, accurate per-exhibit bed caustics, and scattered pond bubbles.
+- **Natural Swimming & Underwater Sync**: Added swim depth hysteresis & floor-safe buoyancy + underwater pitch-assisted diving (`ExplorerWaterPhysics`, `ExplorerModel`), fixed double-pitch body lean & refined treading/crawl arm poses (`ExplorerMeshFactory`, `ExplorerAirPosture`), eliminated underwater bubble surface-pancaking & 1-frame fog lag (`UnderwaterEffects`, `SkyAtmosphere`, `SceneManager`).
+
+### `v0.2.1` — Deepened Oasis Lake & Fish Schools, Multi-Zone Water Reflections, Boulder Physics & Natural Swim Audio
+- **Multi-Zone Water Reflections & Upgraded Shaders**: Generalized `WaterPlanarReflection` across Oasis Lake (`-340, -110`) and Alpine Marsh (`-152, -660`) with widescreen aspect-matched RTs, zero frame-lag jitter, horizon/sun/cloud sky reflections on streams/waterfalls/pools, and a user toggle (**Water Reflections**) in Graphics Settings.
+- **4m Deep Oasis Lake & Animated Fish Schools**: Sculpted a natural sandy shoreline-to-4m basin in `TerrainSampler`, added instanced freshwater `trout`/`carp`/`chromis` schools (`OasisFishSchool`), deeper lake bubbles, and swimming buoyancy for horses (`HorseWaterHelper`).
+- **SSOT Rock Colliders & Wildlife Water Awareness**: Unified Oasis and Alpine boulders/logs in `WildRocksLayout.ts` for both Rapier (`PhysicsWorld`) and Explorer (`ExplorerObstacles`), added tangential shore steering and instant water-escape + ripple reactions for land animals, and fixed underwater `wild_snake_2` spawn.
+- **Natural Wading & Swimming Audio (`WaterAudioHelper`)**: Replaced footstep-like water pops with pink-noise wading slosh, smooth crawl swim strokes, ambient water lapping, and muffled underwater acoustics + bubble pops.
+
 ### `v0.2.0` — Mobile FPS & Thermal Control, Touch UI Fix & Fullscreen Landscape
-- **Mobile Performance & Thermal Protection**: Added strict mobile budget capping (`PerformanceGovernor`), proactive thermal dynamic resolution (`DynamicResolutionController` down to `0.54` scale), lighter mobile terrain/alpine/sky fragment paths (`uTerrainFastMode` + road-loop early-out), `50%` lower tree foliage overdraw (`1` card/anchor + `MeshLambertMaterial`), single-per-frame crowd AI ticks inside `WorldModel`, tighter mobile LOD/culling/boot prewarm across NPCs, horses, wildlife, and landmarks, plus a `4 FPS` GPU cool-down mode while Settings or Map modals are open.
+- **Mobile Performance & Thermal Protection**: Added strict mobile budget capping (`PerformanceGovernor`), proactive thermal dynamic resolution (`DynamicResolutionController` down to `0.78` scale, keeping crisp `0.85–2.0` mobile DPR with MSAA & continuous terrain chunks), lighter mobile terrain/alpine/sky fragment paths (`uTerrainFastMode` + road-loop early-out), `50%` lower tree foliage overdraw (`1` card/anchor + `MeshLambertMaterial`), single-per-frame crowd AI ticks inside `WorldModel`, tighter mobile LOD/culling/boot prewarm across NPCs, horses, wildlife, and landmarks, plus a `4 FPS` GPU cool-down mode while Settings or Map modals are open.
 - **Reliable Mobile Touch UI (`TapHelper`)**: Fixed unresponsive mobile HUD/Settings/Map/Spawner/Wardrobe/Handling buttons by stopping touch bleed-through into `touch-look-zone` (`pointer-events: auto` + `stopTouchLeak`), adding fast `pointerup` tap handling (`bindFastTap`), enlarging touch hit targets (`>= 36px`), raising map tap tolerance, and enabling smooth `pan-y` scrolling inside dialogs.
 - **Fast Fullscreen & Auto-Landscape (`MobileFullscreenHelper` + PWA Manifest)**: Added `manifest.webmanifest`, `100dvh` + notch safe-area layout, automatic first-gesture fullscreen + `screen.orientation.lock('landscape')` to clear mobile browser URL bars immediately, an in-HUD `⛶` Fullscreen Landscape toggle, and an iOS portrait hint banner.
 
@@ -366,6 +404,7 @@ powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1
 | Goal | Command | Notes |
 | :--- | :--- | :--- |
 | **Run Locally (Dev)** | `npm run dev` | Starts Vite at `http://localhost:5173` with hot reload |
+| **Run World Studio** | `npm run dev:studio` | Opens Creator Studio directly at `http://localhost:5173/studio.html` |
 | **Check TypeScript Errors** | `npm run typecheck` | Runs `tsc --noEmit` across the whole project |
 | **Check Map & Overlaps** | `npm run map:check` | Verifies `docs/WORLD_MAP.md` & zone/rig overlaps (`npm run map:sync` to update) |
 | **Production Build** | `npm run build` | Type-checks + builds `dist/` bundle |
@@ -507,6 +546,44 @@ export function sampleCustomMountain(x: number, z: number, baseHeight: number) {
 - **بوتیک ۷ لباسه (`E`)، گاراژ/اسپانر (`B`) و اول‌شخص واقعی (`V`):** تعویض بین ۷ استایل کاراکتر، اسپان خودرو یا حیوان با ذخیره محلی، و نمای اول‌شخص با نمایش کامل بدن و پاها.
 - **گرافیک هوشمند، زبان و منابع ۱۰۰٪ رایگان:** کنترل خودکار فریم (`PerformanceGovernor`)، پشتیبانی اختیاری از `FSR-CAS` و `Bloom`، بافت‌های `Poly Haven` (CC0)، کاراکتر `Quaternius` (CC0)، فیزیک `Rapier3D`، میزبانی رایگان `Cloudflare Workers` و تغییر آنی زبان بین **فارسی (راست‌به‌چپ)** و **انگلیسی** (`L`).
 
+### 🚀 تغییرات نسخه `0.4.2` (اصلاح دریاچه و رودخانه در کوهستان `alpine`، حفظ ترکیب بیوم‌ها و ماژولارسازی استودیو)
+- **رفع مشکل خشک‌شدن یا بریدگی دریاچه و رودخانه در شیب تند (`AiMacroWater.ts` + `CreatorWaterMesh.ts`):** تراز کردن دیواره ساحلی (`rimY`) و شیب‌سازی نرم اطراف لبه، برش عمیق‌تر بستر، هموارسازی تک‌جهته جریان رودخانه بدون سدسازی روی آب موجود و اصلاح باگ بالا کشیده‌شدن گوشه‌های مش آب روی صخره‌ها (`groundH < avgY - 1.6`).
+- **حفظ ترکیب بیوم‌ها و بهبود DSL استودیو (`AlpineTerrainShader.ts` + `CreatorWorldState.ts` + `WorldPatchDsl.ts`):** جلوگیری از پاک‌شدن بیوم‌های رنگ‌آمیزی‌شده (`grass`/`sand`/`mud`/`cobble`) زیر متریال صخره و برف در سیاره‌های خام `alpine`، نرمال‌سازی وزن‌های بیوم در CPU/شیدر و تکمیل پارامترهای `river`/`lake`/`biome` در `WorldPatchDsl.ts`.
+- **ماژولارسازی زیر ۲۰۰ خط و پاکسازی کد (`AiOpsExecutor.ts` + `AiMacroRunner.ts` + `AiMagicPromptBuilder.ts`):** جداسازی تمیز اجرای ماکروها و آب به `AiMacroRunner.ts` و `AiMacroWater.ts` بدون چرخه ایمپورت و حذف ایمپورت‌های بلااستفاده.
+
+### 🚀 تغییرات نسخه `0.4.1` (پرامپت جادویی خودکفا، AI Ops v2، تگ‌های نام‌دار و حیوانات/NPC در سیاره‌های خام)
+- **پرامپت جادویی AI بدون نیاز به دیدن کد (`AiMagicPromptBuilder.ts`):** خروجی دکمه کپی AI در استودیو به یک پرامپت کامل و خودکفا ارتقا یافت که وضعیت سیاره، مختصات/زاویه فعلی پلیر، تگ‌های ذخیره‌شده، تمام جاده‌ها و مناطق اشغال‌شده زمین اصلی (برای جلوگیری از تداخل و رعایت شهرسازی) و گرامر فشرده `AI Ops v2` را یک‌جا تولید می‌کند.
+- **ماکروهای کم‌توکن و کنترل کامل دنیا (`AiOpsExecutor.ts` + `AiMacroTerrain.ts`):** پشتیبانی از تغییر زنده پریست سیاره، جاذبه (با ریلود خودکار فیزیک و چانک‌ها)، رنگ آسمان/مه، ساعت شبانه‌روز (`timeHours`)، پاکسازی، رشته‌کوه/دره چندنقطه‌ای (`ridge`)، رودخانه با جریان و ساحل (`river`)، پرکردن سطح دریا (`sea`)، پرکردن هوشمند با ارتفاع هدف (`pour` + `fillY`) و تخلیه آب (`drain`).
+- **فعال‌سازی حیوانات، پرندگان، NPC و تگ‌های نام‌دار در سیاره خام (`CreatorTagsAndSpawns.ts` + `EntityViewsManager.ts`):** رفع باگ مخفی بودن حیوانات سفارشی در سیاره‌های خام (`WildlifeManager.updateCustomOnly`)، افزودن اسپان گله‌ای حیوانات، اسب، خودرو و NPC (با لباس و مسیر گشت‌زنی) به‌همراه ذخیره تگ‌های نام‌دار (`tag` و ارجاع سریع با `"at"`) برای ویرایش بخش‌های خاص مثل جزیره یا مغازه در چت‌های بعدی.
+
+### 🚀 تغییرات نسخه `0.3.0`
+### 🚀 تغییرات نسخه `0.4.0` (سطوح واقعی سیاره، ریختن آب با فیزیک پرشدن گودال، کاشت جنگل، ناوبری فضایی M3 و ایمپورتر AI Ops)
+- **سطوح واقعی سیاره‌ها و گرید استودیو (`PlanetTerrainBase.ts` + `TerrainShaderChunks.ts`):** اضافه شدن ۵ پریست سطح (`تپه و دشت`، `کاملاً صاف`، `دره و حفره`، `جزیره و دریا`، `کوه‌های بلند`) بر اساس `seed` و رنگ آسمان اختصاصی هر سیاره، همراه با گرید `۱۰/۵۰` متری و گیزموی منطبق با شیب زمین.
+- **ریختن آب با فیزیک جریان و پرشدن محیط (`CreatorWaterGrid.ts` + `CreatorWaterMesh.ts`) و کاشت جنگل:** آب به‌صورت فیزیکی در گودال‌ها و شیب زمین جاری و جمع می‌شود، با اسلایدرهای موج و رنگ سطح/زیرآب (متصل به شنا، موج تعاملی و نمای زیرآب)، به‌علاوه قلم کاشت/حذف درخت‌های پهن‌برگ، کاج و سرو.
+- **ناوبری واضح منظومه فضا با استاندارد Material Design 3 (`SpaceNavigatorOverlay.ts` + `PlanetGlobeView.ts`):** مدارها و حلقه سیاره فعال، پیش‌نمایش شفاف محل ساخت سیاره جدید قبل از ایجاد، کارت‌های شناور روی هر سیاره با فاصله، دکمه‌های `🎯 فوکوس` و `🛬 ورود به سطح` + نشانگر جهت سیاره‌های خارج از دید، و رفع کامل `MAP-SYNC` در نقشه ۲بعدی.
+- **بهینه‌سازی برای کار با هوش مصنوعی و AiPatch (`AiPatchExporter.ts`):** کپی مشخصات فشرده بازی و اعمال مستقیم خروجی JSON هوش مصنوعی (`WorldOverrideOps`) روی سیاره در لحظه.
+ (استودیو جهان‌سازی مجزا `/studio.html`، گرید `O(1)` کندن/کوه/کپی منطقه، سیاره‌های فضایی و نقشه کارت‌وگرافی WoW)
+- **استودیو واقعی جهان‌سازی (`/studio.html` و کلید `B`):** جداسازی تمیز ورودی استودیو روی هسته واقعی موتور (بدون تداخل با بازی اصلی)، همراه با رابط کاربری **Material Design 3** (نوار بالا، ریل ابزار و پنل سه‌تب)، دوربین آزاد پرواز بدون مزاحمت کاراکتر، رفع کامل باگ قفل‌شدن ماوس و کلیک راست، و دکمه **👤 تست با کاراکتر** برای ورود آنی به دنیای ساخته‌شده.
+- **مجسمه‌سازی زمین `O(1)` و کپی/پیست منطقه بین سیاره‌ها (`CreatorTerrainGrid.ts`):** پیاده‌سازی ابزارهای کوه‌سازی، حفر چاله، هم‌سطح، نرم‌کردن واقعی `3x3`، نقاشی بیوم، قفل ارتفاع هدف، شعاع تا `۲۵۰` متر، Undo/Redo تک‌ضربه‌ای، ذخیره/بارگذاری فایل JSON، خلاصه `WORLD_AI_SUMMARY.md`، و کپی/چسباندن یک کوه یا حفره روی مپ فعلی یا سیاره‌های دیگر.
+- **سیاره خالی کاملاً تمیز و فضای بین سیاره‌ها (`uEarthDetailsMask` + `PlanetGlobeView.ts`):** حذف کامل جاده‌ها، اسب‌ها، هلیکوپتر و حیوانات مپ قبل در سیاره خالی (با قابلیت افزودن اختیاری از بخش **🐾 جزئیات**)، نمای سریع **🚀 فضا (`G`)** با سیاره‌های دارای مختصات و فاصله واقعی در آسمان و فرود با کلیک روی سیاره.
+- **ارتقای نقشه به سبک World of Warcraft + M3:** کش کاشی‌بندی‌شده با بازسازی فقط نواحی تغییریافته، رنگ‌بندی طبیعی ارتفاع، سایه‌زنی سه‌بعدی، عمق‌سنجی آب با خطوط تراز عمق، چیپ‌های شماتیک/نام مناطق و تلپورت سریع با دابل‌کلیک.
+
+### 🚀 تغییرات نسخه `0.2.1` (عمق بیشتر دریاچه و ماهی‌ها، بازتاب سراسری آب، فیزیک سنگ‌ها و صدای طبیعی شنا)
+### 🚀 تغییرات نسخه `0.2.2` (یکپارچه‌سازی وراثتی آب `WATER-UNIFY`، آکواریوم هوایی، حوضچه قورباغه و بهینه‌سازی شنا)
+### 🚀 تغییرات نسخه `0.2.3` (بهینه‌سازی دید دور آبشار، اصلاح آبراه و پل‌ها، دریاچه عمیق ۶.۸ متری میدان و نقشه توپوگرافی + تلپورت)
+- **اصلاح باگ دید دور آبشار و جریان پیوسته تا دریاچه میدان (`AlpineWaterImpostor.ts` + `WaterwayLayout.ts` + `WaterwayGeoBuilder.ts`):** حذف رندر باگ‌دار و سنگین آبشار از فاصله ۱ کیلومتری میدان، نمایش ایمپوستر تک‌درخواستی سبک در فاصله میانی (`285–660m`) و روشن‌شدن شیدر کامل آبشار در نزدیکی کوه (`<= 335m`)؛ اصلاح بستر دره و شیب آبراه از مرداب کوهستانی تا دشت بدون برش معلق، بازسازی دو پل قوسی خیابان و رینگ شمالی بدون تداخل با آسفالت، گسترش دریاچه ۶.۸ متری کنار میدان همراه با اسکله تماشای کوهستان و شکستن فایل‌های نما زیر ۲۰۰ خط.
+- **نقشه توپوگرافی و عمق‌سنجی متریال دیزاین + تلپورت (`WorldMapTopoCache.ts` + `WorldMapPanel.ts`):** رندر کش‌شده ارتفاعات، سایه‌روشن کوهستان، خطوط تراز، رنگ‌بندی عمق آب از فیروزه‌ای کم‌عمق تا سرمه‌ای عمیق، شماتیک آبشارها، جویبار، پل‌ها و اسکله، نمایش ارتفاع و عمق زیر نشانگر و افزودن دکمه **⚡ تلپورت** آنی (با پیاده‌شدن ایمن از وسیله/اسب و لود همزمان چانک‌ها).
+- **ثبت استاندارد و تسک اولویت اول موتور دنیاسازی (`AGENTS.md` §20 + `CREATOR-01`):** ثبت معماری بهینه و کم‌مصرف JSON-Ops برای حفر دریاچه و تونل، کوه‌سازی، تنظیم موج آب، تکرار شهری/جنگلی، افزودن سیاره، تست استخوان/فرمان/نور و خروجی آماده برای اعمال مستقیم توسط هوش مصنوعی.
+
+- **معماری واحد وراثتی آب و اتصال آبشار تا حاشیه میدان مرکزی (`WaterPresets.ts` + `WaterwayLayout.ts` + `ScenicWaterwayView.ts`):** تجمیع تمام شیدرهای آب با ارث‌بری پریست و امواج متغیر بلند و کوتاه (`uSwellVar`)، اتصال مستقیم آبشار کوهستان به مرداب بالایی و سرازیر شدن آبراه از زیر دو پل سنگی/آسفالتی خیابان‌های شمالی تا تالاب زیبای کنار میدان مرکزی همراه با بازتاب واقعی و امواج تعاملی.
+- **اصلاح آکواریوم هوایی و پالوداریوم قورباغه‌ها:** محاسبه عمق واقعی مقطع لوله‌ای آکواریوم هوایی با هماهنگی نور شب/روز، پرتوهای زیرآب و ۶ دیفیوزر حباب محصور داخل شیشه؛ محدودشدن دیواره‌های حجمی و منیسک حوضچه قورباغه‌ها به بخش آبی با کستیک دقیق بستر و حباب‌های طبیعی.
+- **شنا و نمای زیرآب طبیعی‌تر کاراکتر:** افزودن هیسترزیس عمق شنا، هدایت زیرآب با زاویه دید، رفع زاویه تکراری بدن و بهبود حرکت دست‌ها در حالت شناور و شنا، رفع انباشته‌شدن حباب‌های زیرآب روی سطح و رفع تأخیر یک‌فریمی مه/روشنایی زیرآب در `SceneManager`.
+
+- **بازتاب واقعی آب در چند ناحیه و تقویت شیدر آب:** تعمیم `WaterPlanarReflection` به هر دو دریاچه واحه (`-340, -110`) و مرداب کوهستان (`-152, -660`) با رندر عریض و بدون لرزش فریم، بازتاب آسمان و خورشید در آبشار/جویبار کوهستان و آکواریوم‌ها، و افزودن کلید **بازتاب واقعی آب** در تنظیمات گرافیک.
+- **عمیق‌سازی دریاچه تا ۴ متر و گله‌های ماهی:** اصلاح بستر دریاچه برای غواصی و شنای کامل زیر آب، افزودن دسته‌های ماهی (`trout`, `carp`, `chromis`) با حرکت گروهی و فرار از صخره‌ها و بازیکن (`OasisFishSchool`)، حباب‌های عمقی، و شناوری اسب‌ها در آب عمیق (`HorseWaterHelper`).
+- **فیزیک برخورد سنگ‌ها و واکنش حیوانات خشکی به آب:** ثبت یکجای صخره‌ها و تنه‌های چوب در `WildRocksLayout.ts` برای برخورد کامل بازیکن، خودروها و اسب‌ها (`PhysicsWorld` و `ExplorerObstacles`)، دور زدن ساحل و واکنش سریع + موج‌سازی حیوانات هنگام ورود به آب و اصلاح اسپان زیرآب مار.
+- **صدای طبیعی شنا و راه‌رفتن در آب (`WaterAudioHelper`):** جایگزینی صدای قدم‌مانند قبلی با صدای واقعی موج و پاشش آب با نویز صورتی، صدای کشش دست حین شنا، صدای زیرآب خفه به‌همراه حباب و پاشش سم اسب در آب.
+
 ### 🚀 تغییرات نسخه `0.2.0` (بهینه‌سازی موبایل، رفع مشکل دکمه‌ها و تمام‌صفحه افقی)
 - **افزایش چشمگیر FPS و جلوگیری از داغ شدن گوشی:** اعمال سقف بودجه موبایل در `PerformanceGovernor` و مقیاس‌دهی خودکار حرارتی (`DynamicResolutionController`)، سبک‌سازی شیدر زمین/کوهستان/آسمان (`uTerrainFastMode` و خروج سریع حلقه جاده)، کاهش ۵۰٪ اوردرا برگ درخت‌ها (`MeshLambertMaterial` + تک‌کارت)، اجرای یک‌بار در فریم هوش مصنوعی جمعیت در `WorldModel`، بهینه‌سازی LOD و بارگذاری NPCها/اسب‌ها/حیات‌وحش، و حالت خنک‌کننده ۴ فریم هنگام باز بودن تنظیمات یا نقشه.
 - **رفع کامل مشکل دکمه‌های لمسی در موبایل (`TapHelper`):** جلوگیری از دزدیده شدن لمس دکمه‌ها توسط لایه چرخش دوربین (`pointer-events: auto` و `stopTouchLeak`)، تشخیص سریع لمس (`bindFastTap`) حتی در فریم‌ریت پایین، بزرگ‌تر شدن دکمه‌های لمسی HUD و اسکرول روان داخل پنجره‌ها.
@@ -570,6 +647,8 @@ export function sampleCustomMountain(x: number, z: number, baseHeight: number) {
 
 - **اجرای لوکال بازی (تست سریع با رفرش خودکار روی `localhost:5173`):**
   `npm run dev`
+- **اجرای مستقیم استودیو جهان‌سازی (`localhost:5173/studio.html`):**
+  `npm run dev:studio`
 - **پیدا کردن خطاهای کد و TypeScript قبل از بیلد:**
   `npm run typecheck` *(یا دیدن تب Problems با `Ctrl + Shift + M`)*
 - **چک کردن همگام‌سازی نقشه و تداخل مختصات (و آپدیت خودکار نقشه در صورت خطا):**

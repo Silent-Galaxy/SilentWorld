@@ -57,7 +57,8 @@ export class ExplorerModel {
   private slideCooldown = 0;
 
   public getEyeY(): number {
-    return this.state.y + STAND_EYE_HEIGHT - this.state.crouchBlend * 0.46 - this.state.slideBlend * 0.74;
+    const swimEyeDrop = this.state.posture === 'swim' ? 0.28 : 0;
+    return this.state.y + STAND_EYE_HEIGHT - swimEyeDrop - this.state.crouchBlend * 0.46 - this.state.slideBlend * 0.74;
   }
 
   public setPosition(x: number, y: number, z: number, vx = 0, vz = 0, facingYaw?: number, vy = 0): void {
@@ -89,6 +90,12 @@ export class ExplorerModel {
     this.state.vy = 0;
     this.slideTimer = 0;
     return this.state.flying;
+  }
+
+  public setFlying(flying: boolean): void {
+    this.state.flying = flying;
+    this.state.vy = 0;
+    this.slideTimer = 0;
   }
 
   public tick(input: ExplorerInput, dt: number, env?: ExplorerObstacleEnv): void {
@@ -132,7 +139,8 @@ export class ExplorerModel {
     const preWater = sampleWaterAt(this.state.x, this.state.z, preGround);
     const preWaterDepth = preWater.kind !== 'none' ? Math.max(0, preWater.surfaceY - this.state.y) : 0;
 
-    if (preWaterDepth > 1.05 && preWater.kind !== 'none') {
+    const swimEnterDepth = this.state.posture === 'swim' ? 0.92 : 1.16;
+    if (preWaterDepth > swimEnterDepth && preWater.kind !== 'none') {
       this.slideTimer = 0;
       this.coyoteTimer = 0;
       this.jumpBufferTimer = 0;
@@ -172,8 +180,8 @@ export class ExplorerModel {
     });
     if (!hStep.slideActive) this.slideTimer = 0;
 
-    const flowVx = preWaterDepth > 0.12 ? preWater.flowX * 0.45 : 0;
-    const flowVz = preWaterDepth > 0.12 ? preWater.flowZ * 0.45 : 0;
+    const flowVx = preWaterDepth > 0.04 ? preWater.flowX * 0.45 : 0;
+    const flowVz = preWaterDepth > 0.04 ? preWater.flowZ * 0.45 : 0;
     const body = {
       x: clamp(this.state.x + (hStep.vx + flowVx) * dt, -limit, limit),
       y: this.state.y,

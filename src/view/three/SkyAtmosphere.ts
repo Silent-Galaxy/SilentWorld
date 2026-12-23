@@ -39,6 +39,11 @@ export class SkyAtmosphere {
   private underwaterActive = false;
   private underwaterKind: WaterKind = 'none';
   private underwaterDepth = 0;
+  private planetCustomSky = false;
+  private lastPlanetThemeKey = '';
+  private readonly planetSkyTint = new THREE.Color(0x7cc0ff);
+  private readonly planetFogTint = new THREE.Color(0xb8d7ee);
+  private readonly planetZenithTmp = new THREE.Color();
   private readonly uwFogColor = new THREE.Color();
   private readonly uwZenith = new THREE.Color();
   private readonly uwMid = new THREE.Color();
@@ -101,6 +106,16 @@ export class SkyAtmosphere {
 
   public setSimpleClouds(simple: boolean): void {
     this.skyDome.uniforms.uSimpleClouds.value = simple ? 1 : 0;
+  }
+
+  public setPlanetTheme(custom: boolean, skyHex: string, fogHex: string): void {
+    const key = `${custom}:${skyHex}:${fogHex}`;
+    if (key === this.lastPlanetThemeKey) return;
+    this.lastPlanetThemeKey = key;
+    this.planetCustomSky = custom;
+    this.planetSkyTint.set(skyHex);
+    this.planetFogTint.set(fogHex);
+    this.lastSampleHour = -999;
   }
 
   public setBudgetFogBoost(boost: number): void {
@@ -187,6 +202,10 @@ export class SkyAtmosphere {
 
   private applySample(p: AtmosphereSample, timeHours: number, forceIbl: boolean): void {
     this.baseHorizon.setHex(p.horizon);
+    if (this.planetCustomSky) {
+      this.planetZenithTmp.copy(this.planetFogTint).multiplyScalar(1 - p.starIntensity * 0.85);
+      this.baseHorizon.lerp(this.planetZenithTmp, 0.72 * (1 - p.starIntensity * 0.85));
+    }
     this.isNightFactor = p.starIntensity;
     this.lastExposure = p.exposure;
     this.lastBloom = p.bloomStrength;
@@ -202,12 +221,22 @@ export class SkyAtmosphere {
       light.intensity = p.sunIntensity;
     }
 
+    const dayScale = 1 - p.starIntensity * 0.85;
     for (const u of [this.skyDome.uniforms, this.iblDome.uniforms]) {
       u.uSunDir.value.set(p.sunDir[0], p.sunDir[1], p.sunDir[2]);
       u.uMoonDir.value.set(p.moonDir[0], p.moonDir[1], p.moonDir[2]);
-      u.uZenithColor.value.setHex(p.zenith);
-      u.uMidSkyColor.value.setHex(p.midSky);
-      u.uHorizonColor.value.setHex(p.horizon);
+      if (this.planetCustomSky) {
+        this.planetZenithTmp.copy(this.planetSkyTint).multiplyScalar(0.45 * dayScale);
+        u.uZenithColor.value.setHex(p.zenith).lerp(this.planetZenithTmp, 0.72 * dayScale);
+        this.planetZenithTmp.copy(this.planetSkyTint).multiplyScalar(0.88 * dayScale);
+        u.uMidSkyColor.value.setHex(p.midSky).lerp(this.planetZenithTmp, 0.75 * dayScale);
+        this.planetZenithTmp.copy(this.planetFogTint).multiplyScalar(dayScale);
+        u.uHorizonColor.value.setHex(p.horizon).lerp(this.planetZenithTmp, 0.75 * dayScale);
+      } else {
+        u.uZenithColor.value.setHex(p.zenith);
+        u.uMidSkyColor.value.setHex(p.midSky);
+        u.uHorizonColor.value.setHex(p.horizon);
+      }
       u.uSunColor.value.setHex(p.sunColor);
       u.uCloudColor.value.setHex(p.cloudColor);
       u.uCloudShade.value.setHex(p.cloudShade);
@@ -262,22 +291,24 @@ export class SkyAtmosphere {
     }
     if (this.underwaterActive) {
       const isMarsh = this.underwaterKind === 'marsh';
-      const isAq = this.underwaterKind === 'aquarium';
+      const isAq = this.underwaterKind === 'aquarium' || this.underwaterKind === 'stream';
+      const uwBlend = Math.min(1, Math.max(0.2, (this.underwaterDepth - 0.01) / 0.14));
       this.uwFogColor.setHex(isMarsh ? 0x203114 : isAq ? 0x076796 : 0x045b91);
       this.uwZenith.setHex(isMarsh ? 0x45602c : isAq ? 0x3cc6e6 : 0x2cb8df);
       this.uwMid.setHex(isMarsh ? 0x263817 : isAq ? 0x087ab0 : 0x066da8);
       this.uwHorizon.setHex(isMarsh ? 0x141f0b : isAq ? 0x044b73 : 0x024470);
-      this.skyDome.uniforms.uZenithColor.value.copy(this.uwZenith);
-      this.skyDome.uniforms.uMidSkyColor.value.copy(this.uwMid);
-      this.skyDome.uniforms.uHorizonColor.value.copy(this.uwHorizon);
-      this.skyDome.uniforms.uUnderwater.value = 1.0;
+      this.skyDome.uniforms.uZenithColor.value.lerp(this.uwZenith, uwBlend);
+      this.skyDome.uniforms.uMidSkyColor.value.lerp(this.uwMid, uwBlend);
+      this.skyDome.uniforms.uHorizonColor.value.lerp(this.uwHorizon, uwBlend);
+      this.skyDome.uniforms.uUnderwater.value = uwBlend;
       this.skyDome.uniforms.uUnderwaterTint.value.setHex(isMarsh ? 0x243616 : isAq ? 0x087ca8 : 0x046ba6);
-      this.skyDome.uniforms.uStarIntensity.value = 0;
+      this.skyDome.uniforms.uStarIntensity.value *= 1 - uwBlend;
       this.scene.environmentIntensity = isMarsh ? 0.28 : 0.56;
       if (this.scene.fog instanceof THREE.FogExp2) {
-        this.scene.fog.color.copy(this.uwFogColor);
+        this.scene.fog.color.lerp(this.uwFogColor, uwBlend);
         const depthMul = 1 + Math.min(0.45, Math.max(0, this.underwaterDepth) * 0.12);
-        this.scene.fog.density = (isMarsh ? 0.095 : isAq ? 0.036 : 0.038) * depthMul;
+        const targetDen = (isMarsh ? 0.095 : isAq ? 0.036 : 0.038) * depthMul;
+        this.scene.fog.density += (targetDen - this.scene.fog.density) * uwBlend;
       }
     }
     if (needCsm && this.shadowsActive) this.csm.update();

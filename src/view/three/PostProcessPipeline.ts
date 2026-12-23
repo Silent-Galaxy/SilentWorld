@@ -60,7 +60,7 @@ export class PostProcessPipeline {
   }
 
   public setPixelRatio(dpr: number): void {
-    this.dpr = Math.max(0.45, Math.min(1.5, dpr));
+    this.dpr = Math.max(0.45, Math.min(2.0, dpr));
     this.composer?.setPixelRatio(this.dpr);
     this.updateCasTexelSize();
   }

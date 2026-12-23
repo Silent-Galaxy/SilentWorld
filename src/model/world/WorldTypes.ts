@@ -8,6 +8,7 @@ import type { SavedAnimalSpawn } from './CustomSpawnStore.ts';
 import type { NpcCarSnapshot, NpcPersonSnapshot } from './TrafficAndNpcModel.ts';
 import type { PlayerSkinId } from './data/WardrobeConfig.ts';
 import type { WaterKind } from './WaterZones.ts';
+import type { PlanetDef, PlanetSurfacePreset } from '../creator/WorldOverrideOps.ts';
 
 export type MountKind = 'foot' | 'car' | 'heli' | 'horse';
 
@@ -15,6 +16,8 @@ export type WorldEvents = {
   'chunk:added': ChunkModelData;
   'chunk:removed': string;
   'time:changed': TimeOfDay;
+  'terrain:dirty': { readonly minX: number; readonly minZ: number; readonly maxX: number; readonly maxZ: number };
+  'terrain:reset': undefined;
 };
 
 export interface MountLabel {
@@ -141,4 +144,18 @@ export interface WorldSnapshot {
   readonly ranchAnimals: readonly RanchAnimalSnapshot[];
   readonly zooAnimals: readonly ZooAnimalSnapshot[];
   readonly broom: BroomPropSnapshot;
+  readonly activePlanetId: string;
+  readonly focusedSpacePlanetId: string;
+  readonly defaultStudioPlanetId: string;
+  readonly activePlanetName: string;
+  readonly planetSkyHex: string;
+  readonly planetFogHex: string;
+  readonly planetSurfacePreset: PlanetSurfacePreset;
+  readonly blankPlanet: boolean;
+  readonly gravityY: number;
+  readonly allPlanets: readonly PlanetDef[];
+  readonly extraPlanets: readonly PlanetDef[];
+  readonly creatorWaterRev: number;
+  readonly hideExplorerMesh: boolean;
+  readonly spaceView: boolean;
 }

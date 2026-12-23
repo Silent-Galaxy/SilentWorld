@@ -1,19 +1,21 @@
 import * as THREE from 'three';
 import { sampleTerrain } from '../../model/world/TerrainSampler.ts';
+import { getOasisBoulders } from '../../model/world/data/WildRocksLayout.ts';
+import { OasisFishSchool } from './OasisFishSchool.ts';
 import { DisposableGroup, flushMergedGroup } from './DisposableGroup.ts';
 import type { LandmarkMaterialSet } from './LandmarkMaterials.ts';
 import { pushNaturalBoulderCluster } from './PropGeometryBuilder.ts';
-import { createStylizedWaterMaterial, SHARED_WATER_SKY } from './StylizedWaterShader.ts';
+import { createWaterMaterial, SHARED_WATER_SKY } from './StylizedWaterShader.ts';
 import type { TexturePack } from './TextureLibrary.ts';
 import { applyTreeSwayAndCurvature } from './TreeWindShader.ts';
 import { createOasisLakeBubbles, type WaterBubblesSystem } from './WaterBubblesSystem.ts';
 import { applyWorldCurvature } from './WorldCurveShader.ts';
 
 function buildOasisWaterGeo(res: DisposableGroup, cx: number, cz: number, waterY: number): THREE.BufferGeometry {
-  const segs = 48;
-  const rings = 10;
+  const segs = 64;
+  const rings = 22;
   const maxR = 52;
-  const depthScale = 1.35;
+  const depthScale = 6.8;
   const positions: number[] = [0, 0, 0];
   const colors: number[] = [Math.max(0, Math.min(1, (waterY - sampleTerrain(cx, cz).height) / depthScale)), 1, 1];
   const indices: number[] = [];
@@ -46,6 +48,11 @@ function buildOasisWaterGeo(res: DisposableGroup, cx: number, cz: number, waterY
   return res.trackGeo(geo);
 }
 
+export interface OasisLakeRuntime {
+  readonly bubbles: WaterBubblesSystem;
+  readonly fishSchool: OasisFishSchool;
+}
+
 export function buildOasisLake(
   lakeGroup: THREE.Group,
   res: DisposableGroup,
@@ -53,19 +60,13 @@ export function buildOasisLake(
   cz: number,
   textures?: TexturePack,
   mats?: LandmarkMaterialSet
-): WaterBubblesSystem {
+): OasisLakeRuntime {
   const waterY = -0.35;
   const useStylized = Boolean(textures);
   const waterMat = textures
-    ? res.trackMat(createStylizedWaterMaterial(textures.waterNor, textures.waterCaustics, SHARED_WATER_SKY, {
-      waveScale: 0.65,
-      shallowColor: 0x15a4b8,
-      deepColor: 0x0a4b8c,
-      sssColor: 0x18d6be,
-      marshMix: 0.0,
-      marshAlgae: textures.marshAlgae,
-      waterFoam: textures.waterFoam
-      , enablePlanarRefl: true
+    ? res.trackMat(createWaterMaterial('lake', textures, SHARED_WATER_SKY, {
+      hasVertexDepth: true,
+      enablePlanarRefl: true
     }), false)
     : (mats?.water ?? res.trackMat(new THREE.MeshPhysicalMaterial({
       color: 0x165369, roughness: 0.05, metalness: 0.0, clearcoat: 1.0,
@@ -83,22 +84,8 @@ export function buildOasisLake(
 
   const rockMat = mats?.rock ?? res.trackMat(new THREE.MeshStandardMaterial({ color: 0x7e8389, roughness: 0.92, metalness: 0.0 }));
   const rockParts: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 16; i++) {
-    const ang = (i / 16) * Math.PI * 2 + 0.2;
-    let rad = 46.5;
-    while (rad < 58 && sampleTerrain(cx + Math.cos(ang) * rad, cz + Math.sin(ang) * rad).height < -0.28) rad += 0.6;
-    rad += (i % 3) * 0.85;
-    const rx = cx + Math.cos(ang) * rad;
-    const rz = cz + Math.sin(ang) * rad;
-    pushNaturalBoulderCluster(rockParts, rx, sampleTerrain(rx, rz).height, rz, 0.7 + (i % 4) * 0.35, i + 11);
-  }
-  for (let i = 0; i < 12; i++) {
-    const ang = i * 2.39996 + 0.4;
-    const rad = 16 + (i % 5) * 5.8;
-    const rx = cx + Math.cos(ang) * rad;
-    const rz = cz + Math.sin(ang) * rad;
-    const hy = sampleTerrain(rx, rz).height;
-    if (hy < waterY - 0.12) pushNaturalBoulderCluster(rockParts, rx, hy - 0.05, rz, 0.32 + (i % 3) * 0.14, 70 + i);
+  for (const b of getOasisBoulders()) {
+    pushNaturalBoulderCluster(rockParts, b.x, b.y, b.z, b.scale, b.seed);
   }
   flushMergedGroup(lakeGroup, res, rockParts, rockMat, false, true);
 
@@ -156,6 +143,7 @@ export function buildOasisLake(
   }
 
   const lakeBubbles = createOasisLakeBubbles();
-  lakeGroup.add(lakeBubbles.group);
-  return lakeBubbles;
+  const fishSchool = new OasisFishSchool();
+  lakeGroup.add(lakeBubbles.group, fishSchool.group);
+  return { bubbles: lakeBubbles, fishSchool };
 }

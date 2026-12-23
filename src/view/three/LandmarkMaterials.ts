@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { TexturePack } from './TextureLibrary.ts';
-import { applyAnimatedWaterSurface } from './WaterShaderEffects.ts';
+import { createWaterMaterial, SHARED_WATER_SKY } from './StylizedWaterShader.ts';
 import { applyWorldCurvature } from './WorldCurveShader.ts';
 
 export interface LandmarkMaterialSet {
@@ -13,8 +13,8 @@ export interface LandmarkMaterialSet {
   readonly mud: THREE.MeshStandardMaterial;
   readonly hay: THREE.MeshStandardMaterial;
   readonly rock: THREE.MeshStandardMaterial;
-  readonly water: THREE.MeshStandardMaterial;
-  readonly aquariumWater: THREE.MeshStandardMaterial;
+  readonly water: THREE.Material;
+  readonly aquariumWater: THREE.Material;
   readonly materials: readonly THREE.Material[];
   dispose(): void;
 }
@@ -56,14 +56,8 @@ export function createLandmarkMaterials(textures: TexturePack): LandmarkMaterial
     color: 0xa2aa9e, map: textures.mossRock.diff, normalMap: textures.mossRock.nor,
     normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.92, metalness: 0.0
   }));
-  const water = applyAnimatedWaterSurface(new THREE.MeshStandardMaterial({
-    color: 0x0d6b8a, normalMap: textures.waterNor, normalScale: new THREE.Vector2(0.45, 0.45),
-    roughness: 0.06, metalness: 0.0, envMapIntensity: 1.45, transparent: true, opacity: 0.78
-  }), false);
-  const aquariumWater = applyAnimatedWaterSurface(new THREE.MeshStandardMaterial({
-    color: 0x107fb0, normalMap: textures.waterNor, normalScale: new THREE.Vector2(0.68, 0.68),
-    roughness: 0.06, metalness: 0.0, envMapIntensity: 1.8, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide
-  }), true);
+  const water = createWaterMaterial('trough', textures, SHARED_WATER_SKY);
+  const aquariumWater = createWaterMaterial('aquarium_surface', textures, SHARED_WATER_SKY);
 
   const materials: readonly THREE.Material[] = [
     timber, redBrick, facade, concrete, granite, metal, mud, hay, rock, water, aquariumWater

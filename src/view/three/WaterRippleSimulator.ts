@@ -2,6 +2,21 @@ import * as THREE from 'three';
 import { isMobileDevice } from '../../core/GameSettingsDefaults.ts';
 import { ALPINE_MARSH } from '../../model/world/AlpineBaseField.ts';
 import type { WorldSnapshot } from '../../model/world/WorldModel.ts';
+import { sampleWaterAt } from '../../model/world/WaterZones.ts';
+
+const MAX_EXT_SPLASH = 12;
+const extX = new Float32Array(MAX_EXT_SPLASH);
+const extZ = new Float32Array(MAX_EXT_SPLASH);
+const extAmp = new Float32Array(MAX_EXT_SPLASH);
+let extCount = 0;
+
+export function pushExternalWaterSplash(x: number, z: number, strength = -0.28): void {
+  if (extCount >= MAX_EXT_SPLASH) return;
+  extX[extCount] = x;
+  extZ[extCount] = z;
+  extAmp[extCount] = strength;
+  extCount++;
+}
 
 const GRID_N = 64;
 const GRID_SPAN = 44.0;
@@ -10,10 +25,7 @@ const DAMPING = 0.968;
 
 const initData = new Uint8Array(GRID_N * GRID_N * 4);
 for (let i = 0; i < GRID_N * GRID_N; i++) {
-  initData[i * 4] = 128;
-  initData[i * 4 + 1] = 128;
-  initData[i * 4 + 2] = 128;
-  initData[i * 4 + 3] = 0;
+  initData[i * 4] = 128; initData[i * 4 + 1] = 128; initData[i * 4 + 2] = 128;
 }
 
 const RIPPLE_TEX = new THREE.DataTexture(initData, GRID_N, GRID_N, THREE.RGBAFormat, THREE.UnsignedByteType);
@@ -85,14 +97,10 @@ export class WaterRippleSimulator {
         for (let x = startX; x !== endX; x += stepX) {
           const sx = x + dx;
           const dst = z * GRID_N + x;
-          if (sx >= 0 && sx < GRID_N && sz >= 0 && sz < GRID_N) {
-            const src = sz * GRID_N + sx;
-            this.curr[dst] = this.curr[src];
-            this.prev[dst] = this.prev[src];
-          } else {
-            this.curr[dst] = 0;
-            this.prev[dst] = 0;
-          }
+          const valid = sx >= 0 && sx < GRID_N && sz >= 0 && sz < GRID_N;
+          const src = valid ? sz * GRID_N + sx : 0;
+          this.curr[dst] = valid ? this.curr[src] : 0;
+          this.prev[dst] = valid ? this.prev[src] : 0;
         }
       }
     }
@@ -104,9 +112,12 @@ export class WaterRippleSimulator {
   public update(snap: WorldSnapshot, dt: number): void {
     const lakeDistSq = (snap.x + 340) ** 2 + (snap.z + 110) ** 2;
     const marshDistSq = (snap.x - ALPINE_MARSH.x) ** 2 + (snap.z - ALPINE_MARSH.z) ** 2;
-    const nearLake = lakeDistSq <= (this.minStepSec > 0.05 ? 54 : 68) ** 2;
-    const nearMarsh = marshDistSq <= (this.minStepSec > 0.05 ? 54 : 70) ** 2;
-    if (!nearLake && !nearMarsh) {
+    const cityDistSq = (snap.x + 58) ** 2 + (snap.z + 71) ** 2;
+    const inCustomWater = snap.waterKind !== 'none' || sampleWaterAt(snap.x, snap.z).depth > 0.02;
+    const nearLake = !snap.blankPlanet && lakeDistSq <= (this.minStepSec > 0.05 ? 54 : 68) ** 2;
+    const nearMarsh = !snap.blankPlanet && marshDistSq <= (this.minStepSec > 0.05 ? 54 : 70) ** 2;
+    const nearCity = !snap.blankPlanet && cityDistSq <= (this.minStepSec > 0.05 ? 60 : 80) ** 2;
+    if (!nearLake && !nearMarsh && !nearCity && !inCustomWater) {
       SHARED_WATER_RIPPLES.uRippleActive.value = 0;
       return;
     }
@@ -115,28 +126,36 @@ export class WaterRippleSimulator {
     this.recenterGrid(snap.x, snap.z);
     this.pulseClock += dt;
 
-    const waterY = nearLake ? -0.35 : ALPINE_MARSH.waterY;
-    if (snap.waterDepth > 0.04 && snap.waterKind !== 'none' && snap.speed > 0.28) {
-      if (this.pulseClock > 0.07) {
+    const waterY = inCustomWater && snap.waterKind !== 'none'
+      ? snap.waterSurfaceY
+      : nearCity ? -0.15 : nearLake ? -0.35 : ALPINE_MARSH.waterY;
+    if (snap.waterDepth > 0.02 && snap.waterKind !== 'none' && snap.speed > 0.22) {
+      if (this.pulseClock > 0.065) {
         this.pulseClock = 0;
-        const amp = snap.explorerPosture === 'swim' ? -0.45 : -0.32 * Math.min(1.4, snap.speed * 0.22);
+        const amp = snap.explorerPosture === 'swim' ? -0.46 : -0.32 * Math.min(1.4, snap.speed * 0.22);
         this.inject(snap.x, snap.z, amp, snap.explorerPosture === 'swim' ? 2 : 1);
       }
     }
-    if (snap.explorerLandImpact > 0.25 && snap.waterDepth > 0.06) {
-      this.inject(snap.x, snap.z, -0.85, 2);
+    if (snap.explorerLandImpact > 0.25 && snap.waterDepth > 0.05) {
+      this.inject(snap.x, snap.z, -0.88, 2);
     }
+
+    for (let i = 0; i < extCount; i++) {
+      this.inject(extX[i], extZ[i], extAmp[i], 1);
+    }
+    extCount = 0;
 
     for (let i = 0; i < snap.horses.length; i++) {
       const h = snap.horses[i];
-      if (Math.abs(h.y - waterY) < 1.25 && Math.abs(h.speedMs) > 0.25 && h.y <= waterY + 0.1) {
-        this.inject(h.x, h.z, -0.26, 2);
+      const hw = h.waterDepth ?? 0;
+      if ((hw > 0.04 || (Math.abs(h.y - waterY) < 1.25 && h.y <= waterY + 0.1)) && Math.abs(h.speedMs) > 0.25) {
+        this.inject(h.x, h.z, -0.28, 2);
       }
     }
     for (let i = 0; i < snap.vehicles.length; i++) {
       const v = snap.vehicles[i];
-      if (Math.abs(v.y - waterY) < 1.1 && Math.abs(v.speedMs) > 0.35 && v.y <= waterY + 0.15) {
-        this.inject(v.x, v.z, -0.36, 2);
+      if (Math.abs(v.speedMs) > 0.35 && sampleWaterAt(v.x, v.z).depth > 0.04) {
+        this.inject(v.x, v.z, -0.38, 2);
       }
     }
 

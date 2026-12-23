@@ -22,13 +22,7 @@ export interface ExplorerVisual {
   getEyeWorldPosition(out: THREE.Vector3): boolean;
   getRightHandPose(posOut: THREE.Vector3, quatOut: THREE.Quaternion): boolean;
   whenReady(): Promise<void>;
-  update(
-    snap: WorldSnapshot,
-    horseSockets?: MountSocketRefs,
-    carSockets?: MountSocketRefs,
-    heliSockets?: MountSocketRefs,
-    dt?: number
-  ): void;
+  update(snap: WorldSnapshot, horseSockets?: MountSocketRefs, carSockets?: MountSocketRefs, heliSockets?: MountSocketRefs, dt?: number): void;
   dispose(): void;
 }
 
@@ -75,13 +69,7 @@ export function createExplorerVisual(
       return true;
     },
     whenReady: () => skins.whenReady(),
-    update(
-      snap: WorldSnapshot,
-      horseSockets?: MountSocketRefs,
-      carSockets?: MountSocketRefs,
-      heliSockets?: MountSocketRefs,
-      dt = 0.016
-    ): void {
+    update(snap: WorldSnapshot, horseSockets?: MountSocketRefs, carSockets?: MountSocketRefs, heliSockets?: MountSocketRefs, dt = 0.016): void {
       idleClock += dt;
       if (afkFx.group.parent !== group.parent && group.parent) group.parent.add(afkFx.group);
       afkFx.updateFlies(snap, idleClock);
@@ -128,11 +116,11 @@ export function createExplorerVisual(
         placeRiderOnMount(group, snap, heliSockets, pelvisOffset, localSeat, mountQ, flipYQ, h.x, h.y, h.z);
       } else {
         const crouchSink = activeSkin ? snap.explorerSlide * 0.42 : 0;
-        const moveLean = snap.explorerGrounded && !isFirstPersonFoot ? -Math.min(0.14, snap.speed * 0.012) * (1 - snap.explorerCrouch) : 0;
-        const slopeLean = isFirstPersonFoot ? 0 : snap.explorerSlopePitch * 0.38;
         const isSwim = snap.explorerPosture === 'swim';
+        const moveLean = snap.explorerGrounded && !isFirstPersonFoot ? -Math.min(0.14, snap.speed * 0.012) * (1 - snap.explorerCrouch) : 0;
+        const slopeLean = isFirstPersonFoot || isSwim ? 0 : snap.explorerSlopePitch * 0.38;
         const fallLean = !snap.explorerGrounded && !snap.flying && !isSwim ? Math.max(0, Math.min(0.28, (-snap.explorerVy - 3) / 35)) : 0;
-        const swimPitch = isSwim && !isFirstPersonFoot ? -Math.min(0.45, snap.speed * 0.12) : 0;
+        const swimPitch = isSwim && !isFirstPersonFoot ? clamp(-0.18 - Math.min(0.42, snap.speed * 0.1) + snap.explorerSlopePitch * 0.72, -0.82, 0.24) : 0;
         const tuckPitch = isFirstPersonFoot || snap.explorerGrounded ? 0 : -Math.sin(snap.explorerDoubleJump * Math.PI) * 0.45 + fallLean + swimPitch;
         let faceYaw = snap.explorerYaw;
         if (isFirstPersonFoot) {

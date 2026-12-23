@@ -51,15 +51,15 @@ function buildStreamPath(): StreamNode[] {
   const raw: { x: number; y: number; z: number; s: number; width: number }[] = [];
   const count = 11;
   const r0 = 16;
-  const r1 = 250;
+  const r1 = 266;
   for (let i = 0; i <= count; i++) {
     const s = i / count;
     const r = r0 + (r1 - r0) * s;
     const ang = 1.29 + Math.sin(s * Math.PI * 2.2) * 0.04;
     const x = ALPINE_PEAK.x + Math.cos(ang) * r;
     const z = ALPINE_PEAK.z + Math.sin(ang) * r;
-    const baseY = i === count ? ALPINE_MARSH.waterY : sampleBaseAlpineHeight(x, z);
-    raw.push({ x, y: baseY, z, s, width: 5.8 + s * 4.4 });
+    const baseY = i === count ? ALPINE_MARSH.waterY - 0.15 : sampleBaseAlpineHeight(x, z);
+    raw.push({ x, y: baseY, z, s, width: 5.8 + s * 5.0 });
   }
   raw[0].y = Math.max(720, raw[0].y - 2);
   for (let i = 1; i < raw.length - 1; i++) raw[i].y = Math.min(raw[i - 1].y - 10, raw[i].y);
@@ -69,12 +69,12 @@ function buildStreamPath(): StreamNode[] {
   raw[6].y = Math.min(raw[5].y - 86, raw[6].y - 16);
   raw[7].y = Math.min(raw[6].y - 14, raw[7].y);
   raw[8].y = Math.min(raw[7].y - 14, raw[8].y);
-  raw[9].y = Math.max(ALPINE_MARSH.waterY + 12, Math.min(raw[8].y - 74, raw[9].y - 14));
-  raw[10].y = Math.max(ALPINE_MARSH.waterY + 3.5, Math.min(raw[9].y - 8, raw[10].y));
-  raw[11].y = ALPINE_MARSH.waterY;
+  raw[9].y = Math.max(ALPINE_MARSH.waterY + 14, Math.min(raw[8].y - 74, raw[9].y - 14));
+  raw[10].y = ALPINE_MARSH.waterY + 1.4;
+  raw[11].y = ALPINE_MARSH.waterY - 0.15;
   return raw.map((n, i) => ({
     x: n.x, z: n.z, y: n.y, s: n.s, width: n.width,
-    cascade: i === 3 || i === 6 || i === 9 || i === 11 ? 1.0 : (i === 2 || i === 5 || i === 8 || i === 10 ? 0.35 : 0.12)
+    cascade: i === 3 || i === 6 || i === 10 ? 1.0 : (i === 2 || i === 5 || i === 9 ? 0.42 : i === 11 ? 0.25 : 0.14)
   }));
 }
 

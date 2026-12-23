@@ -19,6 +19,7 @@ export function buildSkyTubeGeo(radialScale = 1.0, segs = 56): THREE.BufferGeome
   const ringVerts = n + 1;
   const pos = new Float32Array((segs + 1) * ringVerts * 3);
   const uv = new Float32Array((segs + 1) * ringVerts * 2);
+  const cols = new Float32Array((segs + 1) * ringVerts * 3);
   const indices: number[] = [];
 
   for (let i = 0; i <= segs; i++) {
@@ -36,6 +37,9 @@ export function buildSkyTubeGeo(radialScale = 1.0, segs = 56): THREE.BufferGeome
       pos[idx * 3 + 2] = SKY_RING_CZ + s * rad;
       uv[idx * 2] = u * 18;
       uv[idx * 2 + 1] = j / n;
+      cols[idx * 3] = Math.max(0, Math.min(1, (1.65 - offY) / 3.3));
+      cols[idx * 3 + 1] = (offR + 2.25) / 4.5;
+      cols[idx * 3 + 2] = 1;
     }
   }
   for (let i = 0; i < segs; i++) {
@@ -50,6 +54,7 @@ export function buildSkyTubeGeo(radialScale = 1.0, segs = 56): THREE.BufferGeome
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   geo.setIndex(indices);
   geo.computeVertexNormals();
   return geo;

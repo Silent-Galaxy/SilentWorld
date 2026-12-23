@@ -1,3 +1,4 @@
+import type { WaterKind } from '../../world/WaterZones.ts';
 export type HorseGait = 'idle' | 'walk' | 'trot' | 'gallop' | 'reverse';
 export type HorseCarrotStage = 'none' | 'seeking' | 'biting' | 'chewing';
 
@@ -40,6 +41,8 @@ export interface HorseSnapshot {
   readonly petLookX: number | null;
   readonly petLookZ: number | null;
   readonly sheltered?: boolean;
+  readonly waterDepth?: number;
+  readonly waterKind?: WaterKind;
 }
 
 export interface HorseHandlingConfig {
